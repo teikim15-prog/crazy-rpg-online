@@ -31,3 +31,11 @@
 .dm-panel h4{margin:0}.dm-panel #dmHistory{height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px;background:#111827;border-radius:8px;margin:10px 0;font-size:13px}
 .dm-message{align-self:flex-start;max-width:85%;background:#263c53;border-radius:10px;padding:7px 11px;display:grid;gap:3px;overflow-wrap:anywhere}
 .dm-message.own{align-self:flex-end;background:#344466}.dm-message small{color:#a6bed8}
+.npc-panel{margin-top:14px;border-color:#a99767}
+.npc-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(225px,1fr))}
+.npc-card{border:1px solid #5a6175;border-radius:10px;background:#182638;padding:12px;display:grid;gap:8px}
+.npc-card.near{border-color:#e0c479;box-shadow:0 0 0 1px #e0c47933}
+.npc-card h4{margin:0;color:#f5d78c}.npc-card p{margin:0;font-size:13px;color:#b9c9da}
+.npc-card .npc-actions{display:flex;gap:6px;flex-wrap:wrap}.npc-card button{padding:6px 9px;font-size:12px}
+.npc-reward{color:#a9dfc0;font-size:13px}.npc-track{background:#252b3c;border-radius:8px;padding:8px;margin:6px 0;font-size:13px;color:#f3d58d}
+#npcFeedback{color:#94e7c0;font-size:13px}.npc-card.locked{opacity:.65}

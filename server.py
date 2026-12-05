@@ -91,7 +91,7 @@ def auth_allowed(ip):
     q.append(t);return True
 
 def password(p,s): return hashlib.scrypt(p.encode(),salt=bytes.fromhex(s),n=16384,r=8,p=1).hex()
-def default(name): return dict(name=name,x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
+def default(name): return dict(name=name,x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
 def load(name):
     with db() as c: r=c.execute('SELECT data FROM users WHERE name=?',(name,)).fetchone()
     raw=json.loads(r['data']);p={**default(name),**raw,'name':name}
@@ -359,7 +359,7 @@ def fight(p,magic=False):
         m['hitters'].add(p['name']);before=m['hp'];m['hp']=max(0,m['hp']-(m['hp'] if admin(p) else max(1,int((p['atk']+gear_bonus(p,'weapon'))*(job[3] if magic else job[2])))));effect('hit',m,actor=p['name'],job=p['job'],amount=before-m['hp'],critical=magic or admin(p))
         if not m['hp']:
             effect('defeat',m,actor=p['name'],amount=m['gold']);p['gold']+=m['gold'];p['xp']+=m['xp'];p['kills']+=1;m['respawn']=t+(40 if m['kind'] in ('boss','abyss') else 7)
-            say(p,f"{m['name']} 처치! +{m['gold']} G");level_up(p);quest_progress(p,m);save(p)
+            say(p,f"{m['name']} 처치! +{m['gold']} G");level_up(p);quest_progress(p,m);npc_progress(p,m);save(p)
             if m['kind'] in ('boss','abyss'):
                 addchat('SYSTEM',p['name']+' 님이 '+m['name']+'을 처치했습니다!')
                 for name in m['hitters']-{p['name']}:
@@ -445,19 +445,110 @@ def direct_send(p,target,body):
     p['dm_cd']=t
     return 200,'개인 메시지를 보냈습니다.'
 
+# Each region contains a named quest NPC with a unique challenge. Rewards are
+# server-generated, repeatable, and use the original equipment inventory.
+NPCS={}
+NPC_NAMES=[
+ ['훈련교관 루크','숲지기 리나','농부 토마','정찰병 리오','성채 수호자 카일','달빛 사냥꾼 루나','사막 상인 자히르','서리 기사 엘사르','화염 대장장이 이그니스','용 사냥꾼 바론','왕국 사령관 레온'],
+ ['각성 교관 아스트라','별빛 예언자 셀레네','유적 탐험가 오르딘','천둥 무사 라칸','흑기사 카르온','그림자 길잡이 녹스','태고의 현자 라움','빙궁 수호자 프리즘','심연 대장군 불카','용왕의 제자 드라코','혼돈의 파수꾼 에레보스']
+]
+for realm,regions,kinds in [(1,REGIONS,KINDS),(2,REGIONS2,KINDS2)]:
+    for i,r in enumerate(regions):
+        k=kinds[max(0,i-1)];nid=f'{realm}:{r[0]}'
+        # Safe arrival area; town NPC is close to the spawn.
+        x,y=(r[2]+95,r[3]+85) if i==0 else (r[2]+65,r[3]+55)
+        rank=63 if realm==2 and i==10 else min(63,1+max(0,i-1)*3+(30 if realm==2 else 0))
+        lv=1 if realm==1 and i==0 else 3+i*5+(40 if realm==2 else 0)
+        NPCS[nid]=dict(id=nid,name=NPC_NAMES[realm-1][i],realm=realm,region=r[0],region_name=r[1],index=i,x=x,y=y,
+          title=('모험의 첫걸음' if i==0 else r[1]+' 토벌 의뢰'),target=k[5],target_name=k[0],goal=1 if i==10 else 3+i//3,
+          xp=120+lv*35,gold=90+lv*20,rank=rank,level=lv,job=('warrior','swordsman','mage','archer')[i%4],
+          maxhp=95 if realm==1 and i==0 else 100+lv*24,atk=12 if realm==1 and i==0 else 24+lv*9,defense=2 if realm==1 and i==0 else 5+lv*2)
+def npc_unlocked(p,n):
+    return p['realm']==n['realm'] and (admin(p) or n['index']==0 or p['quest' if p['realm']==1 else 'quest2']>=n['index']-1)
+def npc_near(p,n):return distance(p,n)<=200
+def npc_status(p):
+    now=time.time()
+    return [n|{'unlocked':npc_unlocked(p,n),'near':npc_near(p,n),'progress':p['npc_quests'].get(n['id']),'cooldown':max(0,int(p['npc_cooldowns'].get(n['id'],0)-now+.999)),'duel_wins':p['npc_duels'].get(n['id'],0),'reward_grade':rank_info(n['rank'])['grade']+'~'+rank_info(min(65,n['rank']+2))['grade']} for n in NPCS.values() if n['realm']==p['realm']]
+def loot_item(p,rank,span=2):
+    # 65 legal player ranks only; never grant admin gear.
+    family=p['job'] if p['job'] in FAMILIES and p['job']!='admin' and random.random()<.45 else 'common'
+    options=[f'{slot}:{fam}:{r}' for r in range(rank,min(65,rank+span)+1) for slot in ('weapon','armor') for fam in set((family,'common')) if f'{slot}:{fam}:{r}' not in p['inventory']]
+    if not options:return None
+    item=random.choice(options);p['inventory'].append(item);return item_info(item)
+def npc_reward(p,n,duel=False):
+    gold=n['gold']//2 if duel else n['gold'];xp=n['xp']//2 if duel else n['xp']
+    p['gold']+=gold;p['xp']+=xp;level_up(p)
+    gear=loot_item(p,n['rank'],2);msg=f'+{gold} G · +{xp} XP'
+    if gear:msg+=' · ['+gear['grade']+'] '+gear['name']
+    else:p['gold']+=gold//2;msg+=f' · 중복 장비 대신 +{gold//2} G'
+    effect('quest',p,actor=p['name']);return msg
+def npc_progress(p,m):
+    for nid,count in list(p['npc_quests'].items()):
+        n=NPCS.get(nid)
+        if n and n['realm']==m['realm'] and n['target']==m['kind'] and count<n['goal']:
+            p['npc_quests'][nid]=count+1
+            if count+1==n['goal']:say(p,n['name']+'의 의뢰 완료! NPC에게 돌아가 보상을 받으세요.')
+    if random.random()<(.35 if m['kind'] in ('boss','abyss') else .07):
+        kinds=KINDS if m['realm']==1 else KINDS2
+        index=next((i for i,k in enumerate(kinds) if k[5]==m['kind']),0)
+        rank=63 if m['realm']==2 and index==9 else min(63,1+index*3+(30 if m['realm']==2 else 0))
+        gear=loot_item(p,rank)
+        if gear:say(p,'아이템 획득! ['+gear['grade']+'] '+gear['name']);effect('purchase',p,actor=p['name'])
+def npc_action(p,act,nid):
+    if not isinstance(nid,str) or nid not in NPCS:return 404,'NPC를 찾을 수 없습니다.'
+    n=NPCS[nid]
+    if not npc_unlocked(p,n):return 403,'스토리를 진행해 지역을 해금하세요.'
+    if not npc_near(p,n):return 400,'NPC 가까이 이동한 뒤 대화하세요.'
+    if p['name'] in ARENA_BY_PLAYER:return 403,'대전 중에는 사용할 수 없습니다.'
+    count=p['npc_quests'].get(nid);now=time.time()
+    if act=='npc_accept':
+        if count is not None:return 409,'이미 수락한 의뢰입니다.'
+        if p['npc_cooldowns'].get(nid,0)>now:return 429,'다음 의뢰까지 기다려 주세요.'
+        p['npc_quests'][nid]=0;say(p,n['title']+' 수락! '+n['target_name']+' '+str(n['goal'])+'마리를 처치하세요.')
+    elif act=='npc_claim':
+        if count is None or count<n['goal']:return 400,'의뢰 목표를 완료하세요.'
+        p['npc_quests'].pop(nid);p['npc_cooldowns'][nid]=now+120
+        say(p,'의뢰 보상 획득! '+npc_reward(p,n))
+    elif act=='npc_duel':
+        if any(p['name'] in k for k in DUEL_REQUESTS):return 409,'진행 중인 PvP 요청을 먼저 처리하세요.'
+        return npc_arena_start(p,n)
+    else:return 400,'알 수 없는 NPC 행동'
+    save(p);return 200,p['msg']
+def arena_player(q,x):
+    return dict(name=q['name'],x=x,y=300.,hp=q['maxhp'],maxhp=q['maxhp'],job=q['job'],level=q['level'],admin=admin(q),atk=q['atk']+gear_bonus(q,'weapon'),defense=2*q['armor']+gear_bonus(q,'armor'),weapon_rank=item_info(q['equipped']['weapon'])['grade'],armor_rank=item_info(q['equipped']['armor'])['grade'],swing=0,skill=0,guard=0,skill_cd=0,attack_cd=0)|gear_appearance(q)
+def npc_arena_start(p,n):
+    t=time.monotonic();aid=secrets.token_hex(8);name=p['name'];bot='@npc:'+n['id']
+    r=rank_info(n['rank']);f=arena_player(p,240.);g=dict(name=n['name']+' [NPC]',npc=True,x=720.,y=300.,hp=n['maxhp'],maxhp=n['maxhp'],job=n['job'],level=n['level'],admin=False,atk=n['atk']+r['atk'],defense=n['defense']+r['defense'],weapon_rank=r['grade'],armor_rank=r['grade'],gear_weapon_color=r['color'],gear_armor_color=r['color'],swing=0,skill=0,guard=0,skill_cd=t+7,attack_cd=0)
+    ARENAS[aid]=dict(id=aid,npc_id=n['id'],npc_key=bot,start=t+3,end=t+93,fighters={name:f,bot:g},events=deque(maxlen=12),seq=0)
+    ARENA_BY_PLAYER[name]=aid;p['arena_result']='';p['dx']=p['dy']=0;p['move']=0;say(p,n['name']+'와 결투! 3초 후 시작!')
+    return 200,p['msg']
+
 def arena_status(p):
     n=p['name'];t=time.monotonic();aid=ARENA_BY_PLAYER.get(n);a=ARENAS.get(aid)
     result={'wins':p['pvp_wins'],'losses':p['pvp_losses'],'draws':p['pvp_draws'],'last':p.get('arena_result',''),
             'incoming':[x for (x,y),expiry in DUEL_REQUESTS.items() if y==n and expiry>t],
             'outgoing':[y for (x,y),expiry in DUEL_REQUESTS.items() if x==n and expiry>t],'match':None}
     if a:
-        result['match']={'id':aid,'remaining':max(0,round(a['end']-t,1)),'countdown':max(0,round(a['start']-t,1)),
-            'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','defense','gear_weapon_color','gear_armor_color','weapon_rank','armor_rank')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
+        result['match']={'id':aid,'npc':bool(a.get('npc_id')),'remaining':max(0,round(a['end']-t,1)),'countdown':max(0,round(a['start']-t,1)),
+            'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','defense','gear_weapon_color','gear_armor_color','weapon_rank','armor_rank','npc')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
             'events':list(a['events'])}
     return result
 
 def arena_finish(a,winner=None,reason=''):
     aid=a['id'];ARENAS.pop(aid,None)
+    if a.get('npc_id'):
+        n=NPCS[a['npc_id']];name=next(k for k in a['fighters'] if k!=a['npc_key']);ARENA_BY_PLAYER.pop(name,None);p=WORLD.get(name)
+        if p:
+            p['dx']=p['dy']=0;p['move']=0
+            p['arena_result']='NPC '+('승리!' if winner==name else '무승부' if winner is None else '패배')+' · '+reason
+            if winner==name:
+                first=p['npc_duels'].get(n['id'],0)==0
+                p['npc_duels'][n['id']]=p['npc_duels'].get(n['id'],0)+1
+                if first:p['arena_result']+=' · 첫 승리 보상 '+npc_reward(p,n,True)
+            say(p,p['arena_result'])
+            try:save(p)
+            except Exception:pass
+        return
     for name in a['fighters']:
         ARENA_BY_PLAYER.pop(name,None);p=WORLD.get(name)
         if not p:continue
@@ -501,6 +592,8 @@ def arena_action(p,act,target=None):
 
 def arena_attack(p,magic=False):
     a=ARENAS[ARENA_BY_PLAYER[p['name']]];t=time.monotonic();f=a['fighters'][p['name']];g=next(x for x in a['fighters'].values() if x is not f)
+    arena_strike(a,f,g,magic,t)
+def arena_strike(a,f,g,magic,t):
     if t<a['start'] or t>=a['end']:return
     cd='skill_cd' if magic else 'attack_cd'
     if t<f[cd]:return
@@ -518,19 +611,28 @@ def arena_attack(p,magic=False):
         amount=g['hp'] if f['admin'] else min(g['hp'],max(1,int(raw*JOBS.get(g['job'],JOBS['novice'])[7])-g['defense']))
         g['hp']=max(0,g['hp']-amount);event.update(amount=amount,target=g['name'],tx=g['x'],ty=g['y'])
     a['events'].append(event)
-    if g['hp']==0:arena_finish(a,f['name'],'KO')
+    if g['hp']==0:arena_finish(a,next(k for k,v in a['fighters'].items() if v is f),'KO')
 
 def arena_tick(t,dt):
     for k,expiry in list(DUEL_REQUESTS.items()):
         if expiry<=t:DUEL_REQUESTS.pop(k,None)
     for a in list(ARENAS.values()):
-        fs=list(a['fighters'].values());missing=[f for f in fs if f['name'] not in WORLD or t-WORLD[f['name']]['last']>=12]
+        fs=list(a['fighters'].values());missing=[f for f in fs if not f.get('npc') and (f['name'] not in WORLD or t-WORLD[f['name']]['last']>=12)]
         if missing:
-            arena_finish(a,None if len(missing)==2 else next(f['name'] for f in fs if f not in missing),'연결 종료');continue
+            arena_finish(a,None if len(missing)==2 else next(k for k,f in a['fighters'].items() if f not in missing),'연결 종료');continue
         if t>=a['end']:
-            arena_finish(a,None if fs[0]['hp']*fs[1]['maxhp']==fs[1]['hp']*fs[0]['maxhp'] else max(fs,key=lambda f:f['hp']/f['maxhp'])['name'],'시간 종료');continue
+            arena_finish(a,None if fs[0]['hp']*fs[1]['maxhp']==fs[1]['hp']*fs[0]['maxhp'] else max(a['fighters'],key=lambda k:a['fighters'][k]['hp']/a['fighters'][k]['maxhp']),'시간 종료');continue
         if t<a['start']:continue
         for f in fs:
+            if f.get('npc'):
+                target=next(g for g in fs if g is not f);dx=target['x']-f['x'];dy=target['y']-f['y'];dist=math.hypot(dx,dy)
+                j=JOBS[f['job']]
+                if dist>j[4]*.75:
+                    f['x']=clamp(f['x']+dx/max(1,dist)*145*dt,65,895);f['y']=clamp(f['y']+dy/max(1,dist)*145*dt,80,520)
+                if dist<=j[5] and t>=f['skill_cd']:
+                    arena_strike(a,f,target,True,t);f['attack_cd']=max(f['attack_cd'],t+.7)
+                elif a['id'] in ARENAS and dist<=j[4] and t>=f['attack_cd']:arena_strike(a,f,target,False,t)
+                continue
             p=WORLD[f['name']]
             if t-p['move']<.7:
                 f['x']=clamp(f['x']+p['dx']*210*dt,65,895);f['y']=clamp(f['y']+p['dy']*210*dt,80,520)
@@ -595,7 +697,7 @@ def snapshot(p):
     guild=MEMBERS.get(p['name'])
     counts=defaultdict(int)
     for g in MEMBERS.values():counts[g]+=1
-    return dict(friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':'난리 대륙' if p['realm']==1 else '각성의 이계','portal':{'x':3200,'y':1850,'enabled':portal_ready(p),'near':portal_at(p),'destination':2 if p['realm']==1 else 1},'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
+    return dict(npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':'난리 대륙' if p['realm']==1 else '각성의 이계','portal':{'x':3200,'y':1850,'enabled':portal_ready(p),'near':portal_at(p),'destination':2 if p['realm']==1 else 1},'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -736,6 +838,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,snapshot(p))
             if path!='/api/action':return self.errorj(404,'페이지 없음')
             act=d.get('action')
+            if act in ('npc_accept','npc_claim','npc_duel'):
+                code,msg=npc_action(p,act,d.get('npc'))
+                if code!=200:return self.errorj(code,msg)
+                return self.send(200,{'ok':True,'msg':msg,'state':snapshot(p)})
             if act=='friend_message':
                 code,msg=direct_send(p,d.get('target'),d.get('body'))
                 if code!=200:return self.errorj(code,msg)

@@ -52,3 +52,8 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 ## v0.9 — Friends & PvP Arena
 - Persistent nickname-based friend requests, accept/decline/cancel/remove, cross-world online status and persistent private direct messages between accepted friends.
 - Consensual 1v1 real-time duels, 3-second countdown and 90-second match; actual equipment, enhancement, HP, attack, defense, class skills and admin powers with isolated arena HP and cooldowns, KO/timeout/forfeit/disconnect and persistent W/L/D records. All accounts can join, including admins with their existing powers. Potions are disabled; class healing skills work. No overworld gear, gold, HP, or location changes during matches.
+
+## v0.10 — NPC Adventures
+- 22 named NPCs across the two worlds, with map markers, proximity interaction and region unlock checks.
+- Repeatable hunt quests with gold, XP and equipment rewards; 120-second cooldown after claim; 7% ordinary monster equipment drop chance and 35% boss drop chance (eligible unowned items).
+- NPC AI duels in the existing isolated arena, with movement, attacks, class skills, actual character stats and no potions. First victory against each NPC grants gold, XP and equipment; NPC wins are tracked separately from PvP.
