@@ -2,6 +2,11 @@
 const $=id=>document.getElementById(id);let signup=false,state=null,polling=false,moveBusy=false,keys=new Set(),touch=new Set(),lastChat=0,authBusy=false;
 async function api(path,data){const r=await fetch('/api/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const obj=await r.json();if(!r.ok){let e=new Error(obj.error||'서버 연결 실패');e.status=r.status;throw e;}return obj;}
 function mode(s){signup=s;$('authTitle').textContent=s?'새 모험가 등록':'모험가 로그인';$('confirmLabel').hidden=!s;$('confirm').required=s;$('password').autocomplete=s?'new-password':'current-password';$('authSubmit').textContent=s?'회원가입 및 입장 →':'월드 입장 →';$('loginTab').classList.toggle('selected',!s);$('signupTab').classList.toggle('selected',s);$('authError').textContent='';}
+const googleErrors={unavailable:'Google 로그인은 아직 서버 설정이 필요합니다.',rate:'잠시 후 다시 시도해 주세요.',expired:'로그인 요청이 만료되었어요. 다시 시도해 주세요.',cancelled:'Google 로그인이 취소되었어요.',failed:'Google 로그인에 실패했어요. 다시 시도해 주세요.'};
+const googleError=new URLSearchParams(location.search).get('google_error');
+if(googleError){$('authError').textContent=googleErrors[googleError]||googleErrors.failed;history.replaceState(null,'','/');}
+$('googleLogin').onclick=()=>{location.assign('/auth/google');};
+api('auth-config').then(cfg=>{$('googleLogin').disabled=!cfg.google;$('googleStatus').textContent=cfg.google?'Google 계정으로 안전하게 입장하세요.':'Google 로그인은 관리자 설정 후 이용할 수 있습니다.';}).catch(()=>{$('googleStatus').textContent='Google 로그인 설정을 확인할 수 없습니다.';});
 $('loginTab').onclick=()=>mode(false);$('signupTab').onclick=()=>mode(true);
 $('authForm').onsubmit=async e=>{e.preventDefault();if(authBusy)return;if(signup&&$('password').value!==$('confirm').value){$('authError').textContent='비밀번호가 일치하지 않습니다.';return;}authBusy=true;$('authSubmit').disabled=true;try{enter(await api(signup?'signup':'login',{name:$('name').value.trim(),password:$('password').value}));$('password').value='';$('confirm').value='';}catch(e){$('authError').textContent=e.message;}finally{authBusy=false;$('authSubmit').disabled=false;}};
 function enter(s){state=s;$('auth').hidden=true;$('game').hidden=false;$('logout').hidden=false;lastChat=0;$('messages').replaceChildren();render();$('map').focus();}

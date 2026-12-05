@@ -6,7 +6,9 @@ from contextlib import contextmanager
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from http.cookies import SimpleCookie
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlencode, parse_qs
+from urllib.request import Request, urlopen
+import base64
 ROOT=Path(__file__).resolve().parent; DB=ROOT/'world.sqlite3'; LOCK=threading.RLock()
 W,H=1600,1000; WORLD={}; SESS={}; MOBS={}; CHAT=[]; NEXT=0
 
@@ -33,7 +35,38 @@ def db():
 with db() as c:
     c.execute('CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY COLLATE NOCASE, salt TEXT NOT NULL, hash TEXT NOT NULL, data TEXT NOT NULL)')
     if DATABASE_URL: c.execute('CREATE UNIQUE INDEX IF NOT EXISTS users_name_ci ON users (lower(name))')
+    c.execute('CREATE TABLE IF NOT EXISTS google_accounts (subject TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE REFERENCES users(name))')
+GOOGLE_CLIENT_ID=os.getenv('GOOGLE_CLIENT_ID','').strip()
+GOOGLE_CLIENT_SECRET=os.getenv('GOOGLE_CLIENT_SECRET','').strip()
+GOOGLE_REDIRECT_URI=os.getenv('GOOGLE_REDIRECT_URI','https://crazy-rpg-online-aexa.onrender.com/auth/google/callback').strip()
+GOOGLE_ENABLED=bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI.startswith('https://'))
+OAUTH_STATES={}
 AUTH_ATTEMPTS={}
+
+def google_identity(code, verifier, nonce):
+    from google.oauth2 import id_token
+    from google.auth.transport.requests import Request as GoogleRequest
+    fields=dict(code=code,client_id=GOOGLE_CLIENT_ID,client_secret=GOOGLE_CLIENT_SECRET,redirect_uri=GOOGLE_REDIRECT_URI,grant_type='authorization_code',code_verifier=verifier)
+    with urlopen(Request('https://oauth2.googleapis.com/token',data=urlencode(fields).encode(),headers={'Content-Type':'application/x-www-form-urlencoded'}),timeout=10) as response:
+        tokens=json.load(response)
+    claims=id_token.verify_oauth2_token(tokens['id_token'],GoogleRequest(),GOOGLE_CLIENT_ID)
+    if not hmac.compare_digest(str(claims.get('nonce','')),nonce): raise ValueError('Nonce mismatch')
+    subject=claims.get('sub')
+    if not isinstance(subject,str) or not subject or len(subject)>255: raise ValueError('Invalid subject')
+    return subject
+
+def google_player(subject):
+    # Do not link by email, or store a user's Google email, name, or tokens.
+    with db() as c:
+        row=c.execute('SELECT name FROM google_accounts WHERE subject=?',(subject,)).fetchone()
+        if row: return row['name']
+        while True:
+            name='용사_'+secrets.token_hex(5)
+            if not c.execute('SELECT name FROM users WHERE name=?',(name,)).fetchone(): break
+        c.execute('INSERT INTO users VALUES(?,?,?,?)',(name,secrets.token_hex(16),'',json.dumps(default(name),ensure_ascii=False)))
+        c.execute('INSERT INTO google_accounts VALUES(?,?)',(subject,name))
+        return name
+
 def auth_allowed(ip):
     t=time.monotonic()
     if len(AUTH_ATTEMPTS)>5000:
@@ -131,6 +164,53 @@ class Handler(BaseHTTPRequestHandler):
     def token(self):
         try:return SimpleCookie(self.headers.get('Cookie',''))['crazy_session'].value
         except (KeyError,ValueError):return ''
+    def cookie_value(self,key):
+        try: return SimpleCookie(self.headers.get('Cookie',''))[key].value
+        except (KeyError,ValueError): return ''
+    def session_cookie(self,name):
+        token=secrets.token_urlsafe(32);SESS[token]=(name,time.time()+86400*7)
+        return 'crazy_session='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800'+('; Secure' if os.getenv('CRAZY_HTTPS')=='1' else '')
+    def redirect(self,location,cookies=()):
+        self.send_response(303);self.send_header('Location',location)
+        self.send_header('Cache-Control','no-store');self.send_header('Referrer-Policy','no-referrer')
+        for cookie in cookies: self.send_header('Set-Cookie',cookie)
+        self.send_header('Content-Length','0');self.end_headers()
+    def google_start(self):
+        if not GOOGLE_ENABLED:return self.redirect('/?google_error=unavailable')
+        with LOCK:
+            ip=self.client_address[0]
+            if os.getenv('RENDER'):ip=self.headers.get('X-Forwarded-For',ip).split(',')[-1].strip()
+            if not auth_allowed(ip):return self.redirect('/?google_error=rate')
+            now=time.monotonic()
+            for key,item in list(OAUTH_STATES.items()):
+                if item[3]<now:OAUTH_STATES.pop(key,None)
+            if len(OAUTH_STATES)>=1000:return self.redirect('/?google_error=rate')
+            state=secrets.token_urlsafe(32);nonce=secrets.token_urlsafe(32);verifier=secrets.token_urlsafe(64)
+            OAUTH_STATES[state]=(nonce,verifier,secrets.token_urlsafe(32),now+600)
+            browser_token=OAUTH_STATES[state][2]
+        challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
+        qs=urlencode(dict(client_id=GOOGLE_CLIENT_ID,redirect_uri=GOOGLE_REDIRECT_URI,response_type='code',scope='openid',state=state,nonce=nonce,code_challenge=challenge,code_challenge_method='S256',prompt='select_account'))
+        self.redirect('https://accounts.google.com/o/oauth2/v2/auth?'+qs,('crazy_oauth='+browser_token+'; Path=/auth/google/callback; Secure; HttpOnly; SameSite=Lax; Max-Age=600',))
+    def google_callback(self):
+        clear='crazy_oauth=; Path=/auth/google/callback; Secure; HttpOnly; SameSite=Lax; Max-Age=0'
+        if not GOOGLE_ENABLED:return self.redirect('/?google_error=unavailable',(clear,))
+        q=parse_qs(urlparse(self.path).query)
+        state=q.get('state',[''])[0];code=q.get('code',[''])[0]
+        with LOCK:
+            item=OAUTH_STATES.get(state)
+            if not item or item[3]<time.monotonic() or not hmac.compare_digest(self.cookie_value('crazy_oauth'),item[2]):
+                return self.redirect('/?google_error=expired',(clear,))
+            OAUTH_STATES.pop(state,None)
+        if not code or 'error' in q:return self.redirect('/?google_error=cancelled',(clear,))
+        try:
+            subject=google_identity(code,item[1],item[0])
+            with LOCK:
+                name=google_player(subject)
+                cookie=self.session_cookie(name)
+            return self.redirect('/',(clear,cookie))
+        except Exception:
+            # Never log authorization codes, tokens, or credentials.
+            return self.redirect('/?google_error=failed',(clear,))
     def player(self):
         s=SESS.get(self.token());
         if not s or s[1]<time.time():return None
@@ -139,6 +219,9 @@ class Handler(BaseHTTPRequestHandler):
         p=WORLD[name];p['last']=time.monotonic();return p
     def do_GET(self):
         path=urlparse(self.path).path
+        if path=='/api/auth-config':return self.send(200,{'google':GOOGLE_ENABLED})
+        if path=='/auth/google':return self.google_start()
+        if path=='/auth/google/callback':return self.google_callback()
         if path=='/health':return self.send(200,{'ok':True})
         if path=='/api/state':
             with LOCK:
@@ -174,7 +257,7 @@ class Handler(BaseHTTPRequestHandler):
                         if row:return self.errorj(409,'이미 사용 중인 닉네임입니다.')
                         salt=secrets.token_hex(16);c.execute('INSERT INTO users VALUES(?,?,?,?)',(name,salt,password(pw,salt),json.dumps(default(name),ensure_ascii=False)))
                     else:
-                        if not row or not hmac.compare_digest(row['hash'],password(pw,row['salt'])):return self.errorj(401,'닉네임 또는 비밀번호가 올바르지 않습니다.')
+                        if not row or not row['hash'] or not hmac.compare_digest(row['hash'],password(pw,row['salt'])):return self.errorj(401,'닉네임 또는 비밀번호가 올바르지 않습니다.')
                         name=row['name']
                 token=secrets.token_urlsafe(32);SESS[token]=(name,time.time()+86400*7)
                 if name not in WORLD:WORLD[name]=load(name)
@@ -214,7 +297,7 @@ class Handler(BaseHTTPRequestHandler):
             else:return self.errorj(400,'알 수 없는 행동')
             self.send(200,{'ok':True})
     def log_message(self,fmt,*args):
-        if not self.path.startswith('/api/'):super().log_message(fmt,*args)
+        if not self.path.startswith(('/api/','/auth/google')):super().log_message(fmt,*args)
 
 if __name__=='__main__':
     threading.Thread(target=tick,daemon=True).start()
