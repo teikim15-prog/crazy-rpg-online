@@ -9,8 +9,8 @@ $('googleLogin').onclick=()=>{location.assign('/auth/google');};
 api('auth-config').then(cfg=>{$('googleLogin').disabled=!cfg.google;$('googleStatus').textContent=cfg.google?'Google 계정으로 안전하게 입장하세요.':'Google 로그인은 관리자 설정 후 이용할 수 있습니다.';}).catch(()=>{$('googleStatus').textContent='Google 로그인 설정을 확인할 수 없습니다.';});
 $('loginTab').onclick=()=>mode(false);$('signupTab').onclick=()=>mode(true);
 $('authForm').onsubmit=async e=>{e.preventDefault();if(authBusy)return;if(signup&&$('password').value!==$('confirm').value){$('authError').textContent='비밀번호가 일치하지 않습니다.';return;}authBusy=true;$('authSubmit').disabled=true;try{enter(await api(signup?'signup':'login',{name:$('name').value.trim(),password:$('password').value}));$('password').value='';$('confirm').value='';}catch(e){$('authError').textContent=e.message;}finally{authBusy=false;$('authSubmit').disabled=false;}};
-function enter(s){npcSig='';npcSelected='';$('npcPanel').hidden=true;socialSignature=arenaSignature='';dmTarget='';dmSignature='';$('dmPanel').hidden=true;lastArenaId='';arenaWasActive=false;$('friendPanel').hidden=true;$('arenaPanel').hidden=true;FX?.reset();state=s;$('gearPanel').hidden=true;gearCatalog=null;gearCatalogKey='';$('jobPanel').hidden=true;$('atlasPanel').hidden=true;$('auth').hidden=true;$('game').hidden=false;$('logout').hidden=false;lastChat=0;$('messages').replaceChildren();for(const id of ['shopFeedback','guildFeedback','travelFeedback','portalFeedback','jobFeedback','gearFeedback'])$(id).textContent='';render();$('map').focus();}
-function leave(){FX?.reset();state=null;keys.clear();touch.clear();$('auth').hidden=false;$('game').hidden=true;$('logout').hidden=true;$('online').textContent='WORLD ONLINE';}
+function enter(s){$('leaderboardPanel').hidden=true;rankData=null;rankSession++;for(const id of ['rankRows','rankOwn','rankAdmins','rankStatus'])$(id).replaceChildren();npcSig='';npcSelected='';$('npcPanel').hidden=true;socialSignature=arenaSignature='';dmTarget='';dmSignature='';$('dmPanel').hidden=true;lastArenaId='';arenaWasActive=false;$('friendPanel').hidden=true;$('arenaPanel').hidden=true;FX?.reset();state=s;$('gearPanel').hidden=true;gearCatalog=null;gearCatalogKey='';$('jobPanel').hidden=true;$('atlasPanel').hidden=true;$('auth').hidden=true;$('game').hidden=false;$('logout').hidden=false;lastChat=0;$('messages').replaceChildren();for(const id of ['shopFeedback','guildFeedback','travelFeedback','portalFeedback','jobFeedback','gearFeedback'])$(id).textContent='';render();$('map').focus();}
+function leave(){rankSession++;rankData=null;$('leaderboardPanel').hidden=true;FX?.reset();state=null;keys.clear();touch.clear();$('auth').hidden=false;$('game').hidden=true;$('logout').hidden=true;$('online').textContent='WORLD ONLINE';}
 $('logout').onclick=async()=>{try{await api('logout',{});leave();}catch(e){$('notice').textContent=e.message;}};
 const FX=window.CrazyFX;let soundOn=true,musicOn=true;
 function unlockAudio(){FX?.unlock();if(soundOn&&FX?.status()==='running')$('soundStatus').textContent=musicOn?'효과음 + 배경음 활성화':'효과음 활성화';}
@@ -93,7 +93,7 @@ function renderSocial(){
  if(as!==arenaSignature&&!$('arenaPanel').hidden){arenaSignature=as;$('arenaRecord').textContent='🏆 '+a.wins+'승  ·  '+a.losses+'패  ·  '+a.draws+'무';$('arenaResult').textContent=a.last?'최근 결과: '+a.last:'';$('arenaLobby').hidden=!!a.match;const busy=!!a.match||a.incoming.length>0||a.outgoing.length>0;socialList('arenaCandidates',online,'다른 플레이어가 접속하면 도전할 수 있어요.',x=>({label:x.name+' · Lv.'+(x.admin?'∞':x.level)+(x.busy?' · 대전 중':x.admin?' · 관리자':''),buttons:[['도전',()=>duelAct('duel_request',x.name),busy||x.busy]]}));socialList('arenaIncoming',a.incoming,'받은 도전 없음',x=>({label:x,buttons:[['수락',()=>duelAct('duel_accept',x)],['거절',()=>duelAct('duel_decline',x)]]}));socialList('arenaOutgoing',a.outgoing,'보낸 도전 없음',x=>({label:x,buttons:[['취소',()=>duelAct('duel_cancel',x)]]}));}
  const match=a.match;$('arenaHud').hidden=!match;$('heal').disabled=!!match;
  for(const id of ['townReturn','openShop','openGear','openAtlas','openJobs','portalBtn'])if(match)$(id).disabled=true;else if(id!=='townReturn')$(id).disabled=false;
- if(match){$('arenaTimer').textContent=match.countdown>0?'시작 '+Math.ceil(match.countdown)+'초':Math.ceil(match.remaining)+'초';$('arenaMatchStatus').textContent='1 VS 1 · '+match.fighters.map(x=>x.name+' '+(x.admin?'HP ∞':x.hp+'/'+x.maxhp)).join('  |  ');$('zone').textContent=match.npc?'⚔ NPC 결투 아레나':'⚔ PvP 아레나';const af=match.fighters.find(x=>x.name===me.name);if(af){$('hpbar').style.width=100*af.hp/af.maxhp+'%';$('profile').textContent=af.name+' · '+(af.admin?'ADMIN Lv.∞ / HP ∞ / 공격력 ∞':'Lv.'+af.level+' / HP '+af.hp+'/'+af.maxhp+' / 공격력 '+af.atk+' / 방어력 '+af.defense)+' · '+af.weapon_rank+' / '+af.armor_rank+' · 물약 금지';}$('realmTitle').textContent='결투의 전당';$('realmEyebrow').textContent=match.npc?'NPC ARENA / LIVE':'PVP ARENA / LIVE';$('magic').textContent=match.fighters.find(x=>x.name===me.name)?.skill_cd>0?'⚡ '+match.fighters.find(x=>x.name===me.name).skill_cd.toFixed(1)+'초':'⚡ '+me.skill_name+' [Q]';
+ if(match){$('arenaTimer').textContent=match.countdown>0?'시작 '+Math.ceil(match.countdown)+'초':Math.ceil(match.remaining)+'초';$('arenaMatchStatus').textContent='1 VS 1 · '+match.fighters.map(x=>x.name+' '+(x.admin?'HP ∞':x.hp+'/'+x.maxhp)).join('  |  ');$('zone').textContent=match.npc?'⚔ NPC 결투 아레나':'⚔ PvP 아레나';const af=match.fighters.find(x=>x.name===me.name);if(af){$('combatPower').textContent='⚔ 전투력 '+(me.admin?'∞':Number(me.combat_power).toLocaleString('ko-KR'));$('hpbar').style.width=100*af.hp/af.maxhp+'%';$('profile').textContent=af.name+' · '+(af.admin?'ADMIN Lv.∞ / HP ∞ / 공격력 ∞':'Lv.'+af.level+' / HP '+af.hp+'/'+af.maxhp+' / 공격력 '+af.atk+' / 방어력 '+af.defense)+' · '+af.weapon_rank+' / '+af.armor_rank+' · 물약 금지';}$('realmTitle').textContent='결투의 전당';$('realmEyebrow').textContent=match.npc?'NPC ARENA / LIVE':'PVP ARENA / LIVE';$('magic').textContent=match.fighters.find(x=>x.name===me.name)?.skill_cd>0?'⚡ '+match.fighters.find(x=>x.name===me.name).skill_cd.toFixed(1)+'초':'⚡ '+me.skill_name+' [Q]';
  if(match.id!==lastArenaId){lastArenaId=match.id;keys.clear();touch.clear();for(const id of ['friendPanel','arenaPanel','gearPanel','atlasPanel','jobPanel','npcPanel'])$(id).hidden=true;$('map').focus();}}
  else if(arenaWasActive){keys.clear();touch.clear();openArena();}
  arenaWasActive=!!match;
@@ -127,6 +127,44 @@ function renderNPC(){if(!state?.npcs)return;const npcs=state.npcs,match=state.ar
  else add(n.progress>=n.goal?'보상 받기':'사냥 진행 중',()=>action('npc_claim',{npc:n.id},'npcFeedback'),!n.near||n.progress<n.goal||!n.unlocked||match);
  add('⚔ NPC 결투',()=>action('npc_duel',{npc:n.id},'npcFeedback'),!n.near||!n.unlocked||match);card.append(h,loc,quest,reward,duel,actions);return card;}));
 }
+
+let rankData=null,rankMode='power',rankSession=0,rankBusy=false;
+const rankNum=n=>Number(n).toLocaleString('ko-KR');
+function rankCard(e,mode){
+ const row=document.createElement('div');row.className='rank-row'+(e.name===state.me.name?' rank-self':'')+(e.rank<=3?' rank-medal rank-'+e.rank:'');
+ const pos=document.createElement('strong');pos.className='rank-position';pos.textContent=e.rank===undefined?'★':(['🥇','🥈','🥉'][e.rank-1]||'#'+e.rank);
+ const who=document.createElement('div');const name=document.createElement('strong');name.textContent=e.name+(e.name===state.me.name?' (나)':'')+(e.admin?' · ADMIN':'');
+ const detail=document.createElement('small');detail.textContent=(e.online?'● 접속 중':'○ 오프라인')+' · Lv.'+(e.admin?'∞':e.level)+' · '+e.job;who.append(name,detail);
+ const value=document.createElement('div');value.className='rank-value';const score=document.createElement('strong');score.textContent=mode==='power'?(e.admin?'∞':rankNum(e.power)):(rankNum(e.wins)+'승');value.append(score);
+ if(mode==='duel'){const sub=document.createElement('small');sub.textContent=rankNum(e.losses)+'패 '+rankNum(e.draws)+'무 · 승률 '+e.win_rate+'%';value.append(sub);}
+ row.append(pos,who,value);return row;
+}
+function paintLeaderboard(){
+ const duel=rankMode==='duel';
+ $('rankPower').setAttribute('aria-pressed',String(!duel));$('rankDuel').setAttribute('aria-pressed',String(duel));
+ $('rankDescription').textContent=duel?'누적 PvP 승리 순 · 동률은 승률, 패배 수, 무승부 수 순 · NPC 결투 제외':'최대 체력, 장착 장비, 강화, 직업 공격·방어·스킬 계수를 합산 · 관리자 전투력은 별도 표시';
+ if(!rankData||!state)return;
+ const b=rankData[rankMode],own=b.me;const adminOwn=rankData.admins.find(e=>e.name===state.me.name);
+ $('rankOwn').textContent='내 순위 · '+(own?'#'+own.rank+' / '+rankNum(b.total)+'명 · '+(duel?rankNum(own.wins)+'승 '+rankNum(own.losses)+'패 '+rankNum(own.draws)+'무':rankNum(own.power)+' 전투력'):!duel&&adminOwn?'ADMIN · 전투력 ∞ (별도)':'아직 결투 기록 없음');
+ $('rankAdmins').replaceChildren(...(!duel?rankData.admins.map(e=>rankCard(e,'power')):[]));
+ $('rankRows').replaceChildren(...b.rows.map(e=>rankCard(e,rankMode)));
+ if(!b.rows.length)$('rankRows').textContent=duel?'아직 완료된 PvP 결투가 없습니다. 첫 승리에 도전하세요!':'순위에 등록된 모험가가 없습니다.';
+ $('rankStatus').textContent='전체 '+rankNum(b.total)+'명 · 상위 100명 · 10초마다 서버 순위 갱신';
+}
+async function refreshLeaderboard(){
+ if(!state||$('leaderboardPanel').hidden||rankBusy)return;
+ rankBusy=true;const session=rankSession;$('refreshLeaderboard').disabled=true;
+ if(!rankData)$('rankStatus').textContent='순위를 불러오는 중…';
+ try{const data=await api('leaderboard');if(session!==rankSession||!state)return;rankData=data;paintLeaderboard();}
+ catch(e){if(session===rankSession)$('rankStatus').textContent='순위를 불러오지 못했습니다. '+e.message;}
+ finally{rankBusy=false;$('refreshLeaderboard').disabled=false;}
+}
+$('openLeaderboard').onclick=()=>{openPanel('leaderboardPanel');paintLeaderboard();refreshLeaderboard();};
+$('closeLeaderboard').onclick=()=>{$('leaderboardPanel').hidden=true;$('map').focus();};
+$('rankPower').onclick=()=>{rankMode='power';paintLeaderboard();};
+$('rankDuel').onclick=()=>{rankMode='duel';paintLeaderboard();};
+$('refreshLeaderboard').onclick=refreshLeaderboard;
+setInterval(()=>{if(!document.hidden)refreshLeaderboard();},10000);
 
 function render(){if(!state)return;const {me,players,online,chat,story,guild,mobs,world}=state;FX?.ingest(state.effects,me,world);if(FX?.status()==='running'&&soundOn)$('soundStatus').textContent=musicOn?'효과음 + 배경음 활성화':'효과음 활성화';$('online').textContent='월드 '+world.realm+' · '+online+'명';$('realmEyebrow').textContent='WORLD '+world.realm+' / 3D MMO';$('realmTitle').textContent=world.name;$('atlasTitle').textContent='🗺 월드 '+world.realm+' · '+world.name+' · 6,400 × 4,000';$('openJobs').hidden=world.realm!==2;$('portalBtn').textContent=world.portal.enabled?'🌀 월드 '+world.portal.destination+' 포탈':'🔒 월드 2 포탈';$('portalStory').textContent=world.realm===1?(world.portal.enabled?'🌀 포탈 열림! 수도 북쪽으로 이동하세요.':'최종 보스를 처치하면 월드 2 전직이 열립니다.'):(me.job==='novice'?'✦ 왕도에서 전직한 뒤 모험을 시작하세요.':'✦ 현재 직업: '+me.job_name);renderJobs();$('stats').textContent=`${me.admin?"★ ADMIN · Lv.∞":"Lv."+me.level}  |  🪙 ${me.gold} G  |  처치 ${me.kills}`;$('profile').textContent=`${me.name} · ${me.admin?"관리자 · Lv.∞ / HP ∞ / 공격력 ∞":"Lv."+me.level+" / HP "+me.hp+"/"+me.maxhp+" / 공격력 "+me.effective_atk+" / 방어력 "+me.defense} / 물약 ${me.potions} · ${me.job_name}`;$('hpbar').style.width=100*me.hp/me.maxhp+'%';$('xpbar').style.width=(me.admin?100:100*me.xp/(me.level*45))+'%';$('swordPrice').textContent=(me.free_shop?0:30+20*me.weapon)+' G';$('armorPrice').textContent=(me.free_shop?0:35+20*me.armor)+' G';$('potionPrice').textContent=(me.free_shop?0:15)+' G';
 $('shopStatus').textContent=(me.free_shop?'모든 상품 0 G · ':'이용 가능 · ')+'보유 '+me.gold+' G';$('equipment').textContent=(state.gear?.weapon.grade||'')+' 무기 +'+me.weapon+' · '+(state.gear?.armor.grade||'')+' 방어구 +'+me.armor+' · 물약 '+me.potions;renderGear();

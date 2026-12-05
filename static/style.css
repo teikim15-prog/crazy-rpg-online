@@ -39,3 +39,19 @@
 .npc-card .npc-actions{display:flex;gap:6px;flex-wrap:wrap}.npc-card button{padding:6px 9px;font-size:12px}
 .npc-reward{color:#a9dfc0;font-size:13px}.npc-track{background:#252b3c;border-radius:8px;padding:8px;margin:6px 0;font-size:13px;color:#f3d58d}
 #npcFeedback{color:#94e7c0;font-size:13px}.npc-card.locked{opacity:.65}
+
+/* Leaderboards */
+.leaderboard-panel{margin-top:14px;border-color:#a99767}
+.leaderboard-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+.leaderboard-tabs button[aria-pressed="true"]{border-color:#e7be68;background:#483d2b;color:#ffe2a0}
+.leaderboard-own{background:#233b50;border:1px solid #587892;color:#c6eaff;border-radius:9px;padding:11px;margin:10px 0;font-weight:700}
+.leaderboard-rows,#rankAdmins{display:grid;gap:6px}
+#rankStatus{color:#b7c6d7;font-size:12px;margin:10px 0}
+.rank-row{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(0,auto);gap:9px;align-items:center;background:#182638;padding:10px;border:1px solid #35465b;border-radius:9px}
+.rank-row small{display:block;color:#b8c9da;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+.rank-row strong{overflow-wrap:anywhere}.rank-position{color:#dcc894;text-align:center;font-size:17px}
+.rank-value{text-align:right;color:#f8d98f;font-variant-numeric:tabular-nums}
+.rank-self{border-color:#69c9ec;background:#20384c}
+.rank-medal{border-color:#a89c76}.rank-1{background:#3b342a;border-color:#d5b363}.rank-2{background:#293644}.rank-3{background:#352e30}
+.combat-power{color:#f3d28a;font-weight:700;font-size:14px;margin-top:8px}
+@media(max-width:480px){.rank-row{grid-template-columns:34px minmax(0,1fr) minmax(0,1fr);gap:6px;padding:8px}.rank-row small{font-size:11px}}

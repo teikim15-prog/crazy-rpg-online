@@ -57,3 +57,7 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - 22 named NPCs across the two worlds, with map markers, proximity interaction and region unlock checks.
 - Repeatable hunt quests with gold, XP and equipment rewards; 120-second cooldown after claim; 7% ordinary monster equipment drop chance and 35% boss drop chance (eligible unowned items).
 - NPC AI duels in the existing isolated arena, with movement, attacks, class skills, actual character stats and no potions. First victory against each NPC grants gold, XP and equipment; NPC wins are tracked separately from PvP.
+
+## v0.11 — Leaderboards
+- Server-authoritative global combat-power and cumulative PvP win leaderboards across both worlds, including offline players, top 100 and personal rank. Combat power weights max HP, equipped/strengthened attack and defense, job defense and skill multipliers. Infinite admin power is shown separately.
+- PvP ranks count completed player-vs-player matches only, ordered by wins, win rate, fewer losses, then draws; admin PvP results are marked. No PvP record means unranked. Shared 10-second cache, separate authenticated endpoint; no extra database requests in movement polling.

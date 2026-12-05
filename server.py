@@ -689,6 +689,47 @@ def tick():
                     if time.time()>expiry:SESS.pop(token,None)
                 lastsave=t
 
+# A shared, short-lived standings cache keeps database reads out of the movement loop.
+LEADERBOARD_CACHE=None
+def combat_power(p):
+    if admin(p):return None # infinity, represented as JSON null
+    j=job_config(p)
+    atk=p['atk']+gear_bonus(p,'weapon')
+    defense=2*p['armor']+gear_bonus(p,'armor')
+    return int(p['maxhp']/j[7]+10*atk*j[2]+8*defense+3*atk*j[3])
+
+def leaderboard(p):
+    global LEADERBOARD_CACHE
+    now=time.monotonic()
+    if LEADERBOARD_CACHE is None or now-LEADERBOARD_CACHE['at']>=10:
+        with db() as c:
+            rows=c.execute('SELECT name,data FROM users').fetchall()
+        entries=[]
+        for row in rows:
+            name=row['name']
+            if name in WORLD:q=WORLD[name]
+            else:
+                q={**default(name),**json.loads(row['data']),'name':name}
+                normalize_gear(q) # read-only migration for ranking old accounts
+            w,l,d=(q[k] for k in ('pvp_wins','pvp_losses','pvp_draws'))
+            total=w+l+d
+            entries.append(dict(name=name,level=q['level'],job=job_config(q)[0],admin=admin(q),
+                                power=combat_power(q),wins=w,losses=l,draws=d,total=total,
+                                win_rate=round(100*w/total,1) if total else 0))
+        power=sorted((e for e in entries if not e['admin']),key=lambda e:(-e['power'],e['name'].casefold()))
+        duel=sorted((e for e in entries if e['total']),key=lambda e:(-e['wins'],-e['wins']/e['total'],e['losses'],-e['draws'],e['name'].casefold()))
+        LEADERBOARD_CACHE=dict(at=now,admins=[e for e in entries if e['admin']],
+            power=[dict(e,rank=i) for i,e in enumerate(power,1)],
+            duel=[dict(e,rank=i) for i,e in enumerate(duel,1)])
+    cache=LEADERBOARD_CACHE
+    def public_entry(e):
+        return dict(e,online=e['name'] in WORLD and now-WORLD[e['name']]['last']<12)
+    boards={}
+    for key in ('power','duel'):
+        rows=cache[key];own=next((e for e in rows if e['name']==p['name']),None)
+        boards[key]=dict(rows=[public_entry(e) for e in rows[:100]],total=len(rows),me=public_entry(own) if own else None)
+    return dict(**boards,admins=[public_entry(e) for e in cache['admins']],refresh_seconds=10)
+
 def snapshot(p):
     t=time.monotonic()
     regions,quests,stories,key,kills=realm_config(p);q=quests[p[key]] if p[key]<len(quests) else None
@@ -697,7 +738,7 @@ def snapshot(p):
     guild=MEMBERS.get(p['name'])
     counts=defaultdict(int)
     for g in MEMBERS.values():counts[g]+=1
-    return dict(npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':'난리 대륙' if p['realm']==1 else '각성의 이계','portal':{'x':3200,'y':1850,'enabled':portal_ready(p),'near':portal_at(p),'destination':2 if p['realm']==1 else 1},'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
+    return dict(npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':'난리 대륙' if p['realm']==1 else '각성의 이계','portal':{'x':3200,'y':1850,'enabled':portal_ready(p),'near':portal_at(p),'destination':2 if p['realm']==1 else 1},'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -777,6 +818,11 @@ class Handler(BaseHTTPRequestHandler):
                 messages=direct_messages(p,target)
                 if messages is None:return self.errorj(403,'친구만 메시지를 볼 수 있습니다.')
                 return self.send(200,{'messages':messages})
+        if path=='/api/leaderboard':
+            with LOCK:
+                p=self.player()
+                if not p:return self.errorj(401,'로그인해 주세요.')
+                return self.send(200,leaderboard(p))
         if path=='/api/gear-catalog':
             with LOCK:
                 p=self.player()
