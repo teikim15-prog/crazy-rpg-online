@@ -44,13 +44,19 @@ window.CrazyWorld3D = (() => {
   function playerModel(m,x,z,e,own,t,vel){let walk=Math.min(1,vel*4),swing=Math.sin(t*.013)*.21*walk;let co=e.job&&e.job!=='novice'?color(({warrior:'#9d6537',swordsman:'#507da8',mage:'#9369c0',archer:'#648b4c',assassin:'#594766',priest:'#c4b185',dragonknight:'#b85c42',shadowlord:'#755199',chronomancer:'#54a2ae',paladin:'#d5bc65',chaos:'#b652ad'})[e.job]||'#2a5f88'):own?C.blue:C.red;
     m.disc(x,.06,z,.62,.43,color('#293c2d'),16);
     for(let side of [-1,1]){let q=side*swing;m.box(x+side*.17,.08,z+q,.24,.65,.31,C.dark);m.box(x+side*.17,.06,z+q+.08,.26,.16,.43,C.metal);m.ell(x+side*.17,.73,z+q,.15,.17,.16,C.metal,6,3);}
-    m.box(x,.70,z,.66,.63,.39,co);m.box(x,.90,z,.54,.36,.44,C.metal);m.box(x,.73,z,.68,.11,.48,C.gold);m.box(x,.73,z+.26,.18,.16,.08,C.gold);
+    m.box(x,.70,z,.66,.63,.39,co);m.box(x,.90,z,.54,.36,.44,e.gear_armor_color?color(e.gear_armor_color):C.metal);m.box(x,.73,z,.68,.11,.48,C.gold);m.box(x,.73,z+.26,.18,.16,.08,C.gold);
     m.ell(x,1.40,z,.25,.27,.22,C.skin,9,5);m.ell(x,1.57,z,.28,.22,.25,C.metal,9,5);m.box(x,1.38,z+.23,.4,.12,.06,C.dark);
     m.ell(x-.39,1.20,z,.22,.18,.23,C.metal,7,4);m.ell(x+.39,1.20,z,.22,.18,.23,C.metal,7,4);
     m.box(x-.44,.83,z,.21,.37,.23,C.dark);m.box(x+.44,.83,z,.21,.37,.23,C.dark);
     m.box(x-.46,.71,z+.14,.46,.65,.12,co);m.box(x-.46,.79,z+.23,.08,.42,.04,C.gold);
     const a=e.swing?Math.sin(t*.025)*1.5:.15;
-    m.box(x+.62,.67,z+.18,.12,.83,.12,C.metal,a);m.box(x+.62,.78,z+.18,.40,.10,.12,C.gold,a);m.box(x+.62,.53,z+.18,.12,.25,.12,C.wood,a);
+    const wc=e.gear_weapon_color?color(e.gear_weapon_color):C.metal,family=e.gear_family||'common';
+    if(['mage','priest','chronomancer'].includes(family)){m.box(x+.62,.25,z+.18,.09,1.40,.09,C.wood,a);m.ell(x+.62,1.72,z+.18,.23,.26,.22,wc,9,5);m.ring(x+.62,1.73,z+.18,.30,.08,C.gold);}
+    else if(family==='archer'){for(let k=0;k<8;k++){const ang=-1.25+k*.36;m.ell(x+.60+.32*Math.cos(ang),1.0+.58*Math.sin(ang),z+.18,.07,.12,.08,wc,6,3);}m.box(x+.68,.42,z+.18,.025,1.12,.025,C.gold);}
+    else if(family==='assassin'){for(let side of [-1,1]){m.box(x+side*.62,.64,z+.18,.12,.48,.10,wc,a);m.box(x+side*.62,.64,z+.18,.24,.08,.12,C.gold);}}
+    else if(family==='dragonknight'){m.box(x+.62,.12,z+.18,.10,1.55,.10,C.wood);m.cyl(x+.62,1.67,z+.18,.23,.02,.60,wc,5);}
+    else{const large=['warrior','chaos','admin','paladin','shadowlord'].includes(family);m.box(x+.62,.67,z+.18,large?.23:.12,large?1.12:.83,.12,wc,a);m.box(x+.62,.78,z+.18,large?.50:.40,.10,.12,C.gold,a);m.box(x+.62,.53,z+.18,.12,.25,.12,C.wood,a);}
+    if(['#f5a5ff','#f7d9a4','#ff7979'].includes(e.gear_weapon_color)){m.ring(x,.09,z,.98,.08,wc);}
     if(e.swing){m.ring(x,.08,z,3.15,.16,color('#f6d68a'));m.ring(x,.085,z,2.88,.055,color('#f9f0c8'));}if(own)m.ring(x,.075,z,.86,.075,color('#6fe7be'));
   }
   function monsterModel(m,x,z,e,t){let bob=Math.sin(t*.004+(e.id||0))*0.09;let kind=({astral:'slime',ruin:'guardian',beast:'wolf',knight:'guardian',shadow:'wolf',titan:'golem',frost:'ice',inferno:'fire',wyrm:'dragon',abyss:'boss'})[e.kind]||e.kind;
@@ -72,7 +78,7 @@ window.CrazyWorld3D = (() => {
     const chunks=new Map();function getChunk(cx,cz,regions,realm){const key=realm+':'+cx+':'+cz;if(chunks.has(key)){const item=chunks.get(key);chunks.delete(key);chunks.set(key,item);return item;}const mesh=new Float32Array(terrainChunk(cx,cz,regions).a),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);const item={buffer,count:mesh.length/9};chunks.set(key,item);if(chunks.size>64){const oldest=chunks.keys().next().value;gl.deleteBuffer(chunks.get(oldest).buffer);chunks.delete(oldest);}return item;}
     // Prebuild animation poses once; frame rendering only translates cached vertices.
     const templates=new Map();
-    function cached(key,build){if(!templates.has(key)){const mesh=new Mesh();build(mesh);templates.set(key,new Float32Array(mesh.a));}return templates.get(key);}
+    function cached(key,build){if(!templates.has(key)){const mesh=new Mesh();build(mesh);templates.set(key,new Float32Array(mesh.a));if(templates.size>800)templates.delete(templates.keys().next().value);}return templates.get(key);}
     let frameBuffer=new Float32Array(262144);
     function appendModel(data,offset,x,z){if(offset+data.length>frameBuffer.length){let grown=new Float32Array(Math.max(frameBuffer.length*2,offset+data.length));grown.set(frameBuffer);frameBuffer=grown;}frameBuffer.set(data,offset);for(let i=offset;i<offset+data.length;i+=9){frameBuffer[i]+=x;frameBuffer[i+2]+=z;}return offset+data.length;}
     const ctx=overlay.getContext('2d'),smooth=new Map();let buildingHits=[],lastRealm=0,q='high',last=0,camX=160,camZ=100,lastMe=null,lastState=null,ok=true;
@@ -101,7 +107,7 @@ window.CrazyWorld3D = (() => {
       let vertexOffset=0;const portal=state.world.portal;if(portal&&Math.hypot(portal.x/20-camX,portal.y/20-camZ)<40){let model=cached('portal:'+portal.enabled,m=>{const col=color(portal.enabled?'#ba83f3':'#747984');m.disc(0,.035,0,2,1.7,C.dark);m.ring(0,.08,0,2,.24,col);m.ell(0,2.05,0,1.4,2.0,.25,col,14,8);m.ell(0,2.05,.16,1.05,1.65,.12,color(portal.enabled?'#7542a5':'#313845'),12,8);for(let side of [-1,1])m.cyl(side*1.9,0,0,.35,.24,3.5,C.stone,7);});vertexOffset=appendModel(model,vertexOffset,portal.x/20,portal.y/20);}
       const labels=[],seen=new Set();
       const entities=[...state.players.map(p=>({...p,player:true})),...state.mobs];for(let e of entities){let id=e.player?'p:'+e.name:'m:'+e.id;seen.add(id);let isOwn=e.player&&e.name===me.name;let destX=e.x/20,destZ=e.y/20;let p=smooth.get(id);if(!p){p={x:destX,z:destZ,v:0};smooth.set(id,p);}if(!isOwn){p.v=Math.hypot(destX-p.x,destZ-p.z);p.x+=(destX-p.x)*smoothFactor;p.z+=(destZ-p.z)*smoothFactor;}if(Math.hypot(p.x-camX,p.z-camZ)>31)continue;let frame=Math.floor(t/95)%7;
-        let model=e.player?cached('p:'+Number(isOwn)+':'+e.job+':'+Number(!!e.swing)+':'+(p.v>.05?frame:0)+':'+Number(p.v>.05),m=>playerModel(m,0,0,{swing:e.swing,job:e.job},isOwn,frame*95,p.v>.05?1:0)):cached('m:'+e.kind+':'+frame,m=>monsterModel(m,0,0,{kind:e.kind,id:0},frame*220));
+        let model=e.player?cached('p:'+Number(isOwn)+':'+e.job+':'+e.gear_family+':'+e.gear_weapon_color+':'+e.gear_armor_color+':'+Number(!!e.swing)+':'+(p.v>.05?frame:0)+':'+Number(p.v>.05),m=>playerModel(m,0,0,{swing:e.swing,job:e.job,gear_family:e.gear_family,gear_weapon_color:e.gear_weapon_color,gear_armor_color:e.gear_armor_color},isOwn,frame*95,p.v>.05?1:0)):cached('m:'+e.kind+':'+frame,m=>monsterModel(m,0,0,{kind:e.kind,id:0},frame*220));
         vertexOffset=appendModel(model,vertexOffset,p.x,p.z);if(e.warning){let ring=cached('boss-warning',m=>{m.ring(0,.11,0,7.75,.22,color('#ff4a35'));m.ring(0,.12,0,7.4,.11,color('#ff9b72'));});vertexOffset=appendModel(ring,vertexOffset,p.x,p.z);}labels.push([project([p.x,e.player?2.12:['boss','abyss'].includes(e.kind)?3.9:1.65,p.z],vp),e,isOwn]);}
       for(let k of smooth.keys())if(!seen.has(k)&&k!=='p:'+me.name)smooth.delete(k);
       buffers(dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,frameBuffer.subarray(0,vertexOffset),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,vertexOffset/9);

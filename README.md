@@ -42,3 +42,9 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - Server-confirmed, bounded combat events with per-world/proximity filtering and client deduplication.
 - Class-colored attack/skill animations, impact particles, actual floating damage and healing numbers, boss warning/blast, level-up, quest clear, travel and purchase feedback in both 3D and 2D.
 - Original Web Audio synthesized sound effects, footstep sounds and ambient background music, with master mute, volume and independent music toggle. Audio starts after a browser click/key gesture; visuals remain usable if Web Audio is unavailable.
+
+### v0.8: Equipment & Ranks
+- Equipment is independent of existing global weapon and armor reinforcement. All players receive a shared Normal 1 weapon and armor; current enhancement/level/gold is preserved.
+- 65 purchasable ranks: Normal, Rare, Unique, Ancient, Legendary, Mythic (1–10 each), and 最強 (1–5). Admin gear is a separate numberless rank, granted automatically only to the configured authenticated admin.
+- Common and class-specific weapons/armor have server-authoritative attack and defense bonuses; basic class pieces have higher same-rank stats than common pieces, hidden class pieces higher still. Inventory and equipped slots are persistent; changing jobs automatically falls back to compatible owned gear.
+- Configure `CRAZY_FREE_SHOP_NAME` to an existing canonical account name to make all remote shop purchases free, without granting admin status, invulnerability, job bypass, or admin gear.

@@ -12,6 +12,7 @@ import base64
 ROOT=Path(__file__).resolve().parent; DB=ROOT/'world.sqlite3'; LOCK=threading.RLock()
 W,H=6400,4000; WORLD={}; SESS={}; MOBS={}; CHAT=[]; NEXT=0; EFFECTS=deque(maxlen=320); EFFECT_NEXT=0
 ADMIN_NAME=os.getenv('CRAZY_ADMIN_NAME','').strip()
+FREE_SHOP_NAME=os.getenv('CRAZY_FREE_SHOP_NAME','').strip()
 GUILDS={}; MEMBERS={}
 
 DATABASE_URL=os.getenv('DATABASE_URL')
@@ -85,7 +86,7 @@ def auth_allowed(ip):
     q.append(t);return True
 
 def password(p,s): return hashlib.scrypt(p.encode(),salt=bytes.fromhex(s),n=16384,r=8,p=1).hex()
-def default(name): return dict(name=name,x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,job='novice',realm2_unlocked=False)
+def default(name): return dict(name=name,x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
 def load(name):
     with db() as c: r=c.execute('SELECT data FROM users WHERE name=?',(name,)).fetchone()
     raw=json.loads(r['data']);p={**default(name),**raw,'name':name}
@@ -93,6 +94,7 @@ def load(name):
         p['x']=3200.;p['y']=2000.;p['gold']+=80
         if p['quest']>=5:p['quest']=10;p['quest_kills']=0
         p['map_version']=2;save(p)
+    if normalize_gear(p):save(p)
     p.update(return_cd=0,travel_cd=0,last=time.monotonic(),dx=0,dy=0,move=0,attack=0,magic=0,hit=0,chat=0,msg='난리 월드에 오신 것을 환영합니다!',notice=0); return p
 
 def save(p):
@@ -206,6 +208,90 @@ HIDDEN_JOBS={
  'chaos':('월드 2 최종장 완료',lambda p:p['quest2']>=len(QUESTS2))
 }
 def admin(p): return bool(ADMIN_NAME and p['name']==ADMIN_NAME)
+# Equipment grade and enhancement are independent; the original weapon/armor counters stay intact.
+GRADE_NAMES=['노말','레어','유니크','에인션트','레전더리','신화','최강']
+GRADE_COLORS=['#bac5ce','#65b6ff','#ba7ef4','#54e0bd','#ffd36a','#ff7979','#f5a5ff','#f7d9a4']
+FAMILIES={
+ 'common':('공용','모험가의 검','모험가의 갑옷',100),
+ 'warrior':('전사','전사의 대검','전사의 중갑',115),
+ 'swordsman':('검사','검사의 장검','검사의 경갑',115),
+ 'mage':('마법사','마법사의 지팡이','마법사의 로브',115),
+ 'archer':('궁수','궁수의 활','궁수의 가죽갑옷',115),
+ 'assassin':('암살자','암살자의 쌍단검','암살자의 은신복',115),
+ 'priest':('성직자','성직자의 성봉','성직자의 성의',115),
+ 'dragonknight':('용기사','용기사의 용창','용기사의 용린갑',135),
+ 'shadowlord':('그림자 군주','그림자 군주의 암흑검','그림자 군주의 흑의',135),
+ 'chronomancer':('시간술사','시간술사의 시계봉','시간술사의 초월복',135),
+ 'paladin':('성검의 수호자','수호자의 성검','수호자의 성광갑',135),
+ 'chaos':('혼돈의 계승자','계승자의 혼돈검','계승자의 혼돈갑',140),
+ 'admin':('어드민','관리자의 무한검','관리자의 무한갑',100)
+}
+def free_shop(p):return admin(p) or bool(FREE_SHOP_NAME and p['name']==FREE_SHOP_NAME)
+def rank_info(rank):
+    if rank==66:return {'rank':66,'grade':'어드민급','color':GRADE_COLORS[7],'atk':1000000,'defense':1000000,'price':0}
+    if not 1<=rank<=65:return None
+    grade=(rank-1)//10;number=(rank-1)%10+1
+    return {'rank':rank,'grade':('最強'+str(number) if grade==6 else GRADE_NAMES[grade]+str(number)),'color':GRADE_COLORS[grade],'atk':8+4*rank+rank*rank//5,'defense':3+rank*2+rank*rank//20,'price':30+10*rank+4*rank*rank+rank**3//3}
+def item_info(item):
+    if not isinstance(item,str) or len(item)>60:return None
+    parts=item.split(':')
+    if len(parts)!=3:return None
+    slot,family,rank=parts
+    if slot not in ('weapon','armor') or family not in FAMILIES or not rank.isascii() or not rank.isdigit():return None
+    rank=int(rank);r=rank_info(rank)
+    if not r or item!=f'{slot}:{family}:{rank}' or (family=='admin')!=(rank==66):return None
+    f=FAMILIES[family];bonus=(r['atk'] if slot=='weapon' else r['defense'])*f[3]//100
+    return dict(id=item,slot=slot,family=family,rank=rank,grade=r['grade'],color=r['color'],name=f[1 if slot=='weapon' else 2],bonus=bonus,price=r['price']*f[3]//100)
+def can_equip(p,item):
+    info=item_info(item)
+    return bool(info and (admin(p) if info['family']=='admin' else info['family']=='common' or info['family']==p['job']))
+def normalize_gear(p):
+    before=(list(p.get('inventory',[])),dict(p.get('equipped',{})))
+    inv=[]
+    for item in p.get('inventory',[]):
+        i=item_info(item)
+        if i and (i['family']!='admin' or admin(p)) and item not in inv:inv.append(item)
+    for slot in ('weapon','armor'):
+        start=f'{slot}:common:1'
+        if start not in inv:inv.append(start)
+    p['inventory']=inv
+    slots={}
+    for slot in ('weapon','armor'):
+        chosen=p.get('equipped',{}).get(slot)
+        if admin(p):
+            gift=f'{slot}:admin:66'
+            if gift not in inv:inv.append(gift)
+            # Admin gift is the default on upgrade, but subsequent choices are respected.
+            if not p.get('admin_gear_granted'):chosen=gift
+        selected=item_info(chosen)
+        if chosen not in inv or not selected or selected['slot']!=slot or not can_equip(p,chosen):
+            chosen=max((x for x in inv if item_info(x)['slot']==slot and can_equip(p,x)),key=lambda x:item_info(x)['bonus'])
+        slots[slot]=chosen
+    p['equipped']=slots
+    if admin(p):p['admin_gear_granted']=True
+    return before!=(inv,slots)
+def gear_bonus(p,slot):
+    info=item_info(p.get('equipped',{}).get(slot))
+    return info['bonus'] if info and can_equip(p,info['id']) else 0
+def gear_appearance(p):
+    w=item_info(p['equipped']['weapon']);a=item_info(p['equipped']['armor'])
+    return {'gear_family':w['family'],'gear_weapon_color':w['color'],'gear_armor_color':a['color']}
+def gear_catalog(p):
+    return {'ranks':[rank_info(i) for i in range(1,67 if admin(p) else 66)],'families':{k:{'label':v[0],'weapon':v[1],'armor':v[2],'multiplier':v[3]} for k,v in FAMILIES.items() if k=='common' or k==p['job'] or k=='admin' and admin(p) or any(x.split(':')[1]==k for x in p['inventory'])}}
+def gear_action(p,act,item):
+    info=item_info(item)
+    if not info or not can_equip(p,item):return (403,'이 직업이나 권한으로는 해당 장비를 사용할 수 없습니다.')
+    if act=='gear_buy':
+        if item in p['inventory']:return (409,'이미 보유한 장비입니다. 인벤토리에서 장착하세요.')
+        price=0 if free_shop(p) else info['price']
+        if p['gold']<price:return (400,f'골드 부족! {price} G 필요 (보유 {p["gold"]} G).')
+        p['gold']-=price;p['inventory'].append(item)
+        # Purchased gear goes to inventory. Equip is an explicit action.
+        msg=f'{info["grade"]} {info["name"]} 구매 완료!'
+    else:
+        if item not in p['inventory']:return (403,'보유한 장비만 장착할 수 있습니다.')
+        p['equipped'][info['slot']]=item;msg=f'{info["grade"]} {info["name"]} 장착 완료!'
+    effect('purchase',p,actor=p['name']);say(p,msg);save(p);return (200,msg)
 def in_town(p): return 2900<p['x']<3500 and 1700<p['y']<2300
 def realm_config(p):return (REGIONS2,QUESTS2,STORY2,'quest2','quest2_kills') if p['realm']==2 else (REGIONS,QUESTS,STORY_TEXT,'quest','quest_kills')
 def region_at(p):
@@ -245,7 +331,7 @@ def quest_progress(p,m):
     return False
 def damage(p,amount):
     if admin(p):p['hp']=p['maxhp'];return
-    before=p['hp'];p['hp']=max(0,p['hp']-max(1,int(amount*job_config(p)[7])-2*p['armor']));effect('hurt',p,actor=p['name'],amount=before-p['hp'])
+    before=p['hp'];p['hp']=max(0,p['hp']-max(1,int(amount*job_config(p)[7])-2*p['armor']-gear_bonus(p,'armor')));effect('hurt',p,actor=p['name'],amount=before-p['hp'])
     if p['hp']==0:
         p['x'],p['y'],p['hp']=3200,2000,p['maxhp'];p['gold']=int(p['gold']*.9);effect('portal',p,actor=p['name']);say(p,'기절! 마을에서 부활했습니다. 골드 10% 감소.');save(p)
 def fight(p,magic=False):
@@ -264,7 +350,7 @@ def fight(p,magic=False):
     for m in targets:
         if m['kind'] in ('boss','abyss') and p[qkey]<len(quests)-1 and not admin(p):
             say(p,'이전 스토리를 완료한 뒤 최종 보스에 도전할 수 있습니다!');continue
-        m['hitters'].add(p['name']);before=m['hp'];m['hp']=max(0,m['hp']-(m['hp'] if admin(p) else max(1,int(p['atk']*(job[3] if magic else job[2])))));effect('hit',m,actor=p['name'],job=p['job'],amount=before-m['hp'],critical=magic or admin(p))
+        m['hitters'].add(p['name']);before=m['hp'];m['hp']=max(0,m['hp']-(m['hp'] if admin(p) else max(1,int((p['atk']+gear_bonus(p,'weapon'))*(job[3] if magic else job[2])))));effect('hit',m,actor=p['name'],job=p['job'],amount=before-m['hp'],critical=magic or admin(p))
         if not m['hp']:
             effect('defeat',m,actor=p['name'],amount=m['gold']);p['gold']+=m['gold'];p['xp']+=m['xp'];p['kills']+=1;m['respawn']=t+(40 if m['kind'] in ('boss','abyss') else 7)
             say(p,f"{m['name']} 처치! +{m['gold']} G");level_up(p);quest_progress(p,m);save(p)
@@ -359,7 +445,7 @@ def snapshot(p):
     guild=MEMBERS.get(p['name'])
     counts=defaultdict(int)
     for g in MEMBERS.values():counts[g]+=1
-    return dict(me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'effective_atk':int(p['atk']*job_config(p)[2]),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},world={'width':W,'height':H,'realm':p['realm'],'name':'난리 대륙' if p['realm']==1 else '각성의 이계','portal':{'x':3200,'y':1850,'enabled':portal_ready(p),'near':portal_at(p),'destination':2 if p['realm']==1 else 1},'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]} for a in active(t) if a['realm']==p['realm']],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
+    return dict(me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':'난리 대륙' if p['realm']==1 else '각성의 이계','portal':{'x':3200,'y':1850,'enabled':portal_ready(p),'near':portal_at(p),'destination':2 if p['realm']==1 else 1},'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm']],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -431,6 +517,12 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/auth/google':return self.google_start()
         if path=='/auth/google/callback':return self.google_callback()
         if path=='/health':return self.send(200,{'ok':True})
+        if path=='/api/gear-catalog':
+            with LOCK:
+                p=self.player()
+                if p:self.send(200,gear_catalog(p))
+                else:self.errorj(401,'로그인해 주세요.')
+            return
         if path=='/api/state':
             with LOCK:
                 p=self.player()
@@ -461,7 +553,7 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as c:
                     row=c.execute('SELECT * FROM users WHERE name=?',(name,)).fetchone()
                     if path=='/api/signup':
-                        if name.lower() in ('system','admin','moderator') or (ADMIN_NAME and name.casefold()==ADMIN_NAME.casefold()):return self.errorj(400,'사용할 수 없는 닉네임입니다.')
+                        if name.lower() in ('system','admin','moderator') or any(reserved and name.casefold()==reserved.casefold() for reserved in (ADMIN_NAME,FREE_SHOP_NAME)):return self.errorj(400,'사용할 수 없는 닉네임입니다.')
                         if row:return self.errorj(409,'이미 사용 중인 닉네임입니다.')
                         salt=secrets.token_hex(16);c.execute('INSERT INTO users VALUES(?,?,?,?)',(name,salt,password(pw,salt),json.dumps(default(name),ensure_ascii=False)))
                     else:
@@ -517,11 +609,14 @@ class Handler(BaseHTTPRequestHandler):
                 j=d.get('job')
                 if p['realm']!=2 or not in_town(p):return self.errorj(403,'월드 2 왕도에서 전직할 수 있습니다.')
                 if not isinstance(j,str) or not job_unlocked(p,j):return self.errorj(403,'아직 해금하지 못한 직업입니다.')
-                p['job']=j;p['magic']=0;effect('level',p,actor=p['name'],label='전직');say(p,JOBS[j][0]+' 전직 완료!');save(p)
+                p['job']=j;p['magic']=0;normalize_gear(p);effect('level',p,actor=p['name'],label='전직');say(p,JOBS[j][0]+' 전직 완료!');save(p)
             elif act in ('guild_create','guild_join','guild_leave'):guild_action(p,act,d.get('name',''))
+            elif act in ('gear_buy','gear_equip'):
+                code,msg=gear_action(p,act,d.get('item'))
+                if code!=200:return self.errorj(code,msg)
             elif act in ('sword','armor','potion'):
                 cost=15 if act=='potion' else (30+20*p['weapon'] if act=='sword' else 35+20*p['armor'])
-                if admin(p):cost=0
+                if free_shop(p):cost=0
                 if p['gold']<cost:return self.errorj(400,f'골드 부족! {cost} G 필요 (보유 {p["gold"]} G).')
                 p['gold']-=cost
                 if act=='sword':p['weapon']+=1;p['atk']+=12
@@ -533,7 +628,7 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(body,str) and body.strip() and t-p['chat']>=1:
                     p['chat']=t;addchat(p['name'],body.strip()[:160])
             else:return self.errorj(400,'알 수 없는 행동')
-            self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)} if act in ('sword','armor','potion','guild_create','guild_join','guild_leave','return_town','travel','portal','job') else {'ok':True,'msg':p['msg'],'effects':visible_effects(p)})
+            self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)} if act in ('sword','armor','potion','guild_create','guild_join','guild_leave','return_town','travel','portal','job','gear_buy','gear_equip') else {'ok':True,'msg':p['msg'],'effects':visible_effects(p)})
     def log_message(self,fmt,*args):
         if not self.path.startswith(('/api/','/auth/google')):super().log_message(fmt,*args)
 
