@@ -143,9 +143,21 @@ def tick():
                     if p['hp']==0:
                         p['x'],p['y'],p['hp']=800,500,p['maxhp'];p['gold']=int(p['gold']*.9);say(p,'기절! 마을에서 부활했습니다. 골드 10% 감소.');save(p)
             if t-lastsave>8:
+                # Keep the tick responsive: reuse one connection for batched saves,
+                # and do not rewrite inactive profiles whose state has not changed.
+                updates=[]
                 for p in list(WORLD.values()):
-                    save(p)
+                    data=json.dumps({k:p[k] for k in default(p['name'])},ensure_ascii=False)
+                    if p.get('saved_data')!=data:updates.append((p,data))
                     if t-p['last']>60:WORLD.pop(p['name'],None)
+                if updates:
+                    try:
+                        with db() as c:
+                            for p,data in updates:c.execute('UPDATE users SET data=? WHERE name=?',(data,p['name']))
+                        for p,data in updates:p['saved_data']=data
+                    except Exception:
+                        # A temporary database error should not kill the world loop.
+                        for p,data in updates:WORLD.setdefault(p['name'],p)
                 for token,(name,expiry) in list(SESS.items()):
                     if time.time()>expiry:SESS.pop(token,None)
                 lastsave=t
@@ -229,7 +241,7 @@ class Handler(BaseHTTPRequestHandler):
                 if p:self.send(200,snapshot(p))
                 else:self.errorj(401,'로그인해 주세요.')
             return
-        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8')}
+        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/world3d.js':('world3d.js','text/javascript; charset=utf-8')}
         if path in files:
             name,typ=files[path];self.send(200,(ROOT/'static'/name).read_bytes(),typ)
         else:self.errorj(404,'페이지 없음')
@@ -268,6 +280,13 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/logout':
                 save(p);SESS.pop(self.token(),None);p['last']=0;p['move']=0
                 return self.send(200,{'ok':True},cookie='crazy_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')
+            if path=='/api/sync':
+                try:
+                    x=float(d.get('x',0));y=float(d.get('y',0))
+                    if not math.isfinite(x) or not math.isfinite(y):raise ValueError()
+                    l=max(1,math.hypot(x,y));p['dx']=x/l;p['dy']=y/l;p['move']=time.monotonic()
+                except (ValueError,TypeError,OverflowError):return self.errorj(400,'잘못된 이동')
+                return self.send(200,snapshot(p))
             if path!='/api/action':return self.errorj(404,'페이지 없음')
             act=d.get('action')
             if act=='move':

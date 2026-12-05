@@ -18,3 +18,6 @@ Python 3.10 이상에서 `python server.py`, http://localhost:8000. 로컬은 SQ
 
 ## Google 로그인 설정
 Google Cloud Console의 Google Auth Platform에서 웹 애플리케이션 OAuth 클라이언트를 생성합니다. 승인된 리디렉션 URI는 https://crazy-rpg-online-aexa.onrender.com/auth/google/callback 입니다. Render 서비스의 Environment에 GOOGLE_CLIENT_ID와 GOOGLE_CLIENT_SECRET을 비밀 환경 변수로 설정합니다. GOOGLE_REDIRECT_URI는 필요할 때만 별도로 설정합니다. 인증 요청은 OpenID 범위만 사용하고, Google의 ID 토큰 검증 및 nonce/state/PKCE 검사를 수행합니다. 게임은 Google 계정의 고유 식별자만 저장하며 이메일, 이름, Google 비밀번호, 토큰을 저장하지 않습니다. 첫 로그인 시 임의 닉네임의 새 캐릭터가 생성되고 기존 닉네임 계정과 자동으로 연결하지 않습니다. OAuth 정보가 없으면 버튼은 비활성화됩니다. 실제 Google 로그인은 OAuth 등록 및 공개 서비스 설정 후 테스트해야 합니다.
+
+## 3D 업데이트
+WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이션 캐시, 저사양 그래픽 모드, WebGL 미지원 시 2D 호환 모드. 이동 및 월드 상태 조회를 하나의 요청으로 결합하고 위치 예측과 보간을 적용했습니다. 무료 서버 및 플레이어 기기에 따라 성능과 지연이 달라지며 실제 대규모 동시접속 성능은 검증하지 않았습니다.
