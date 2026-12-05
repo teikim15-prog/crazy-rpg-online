@@ -26,3 +26,8 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - Five persistent story chapters: slime, potato, chicken, guardian and the final 4,200 HP boss. The boss is gated behind chapter 4, with a telegraphed area attack.
 - Shop costs and town-return action are visible; guild creation, joining, leaving and ownership transfer are persistent.
 - Set `CRAZY_ADMIN_NAME` on the server to an **existing authenticated account's canonical name**. The name is reserved against signup when configured. Administrators have invulnerability, instant kills, free purchases and unlimited-level/power presentation; finite internal numbers remain compatible with JSON and existing saves.
+
+### v0.5: The Great Continent
+- World grows from 1,600 × 1,000 to 6,400 × 4,000 (16× area), with 11 named regions and 136 enemies; ten main story chapters, up to the 12,500 HP final boss.
+- The minimap and atlas support chapter-unlocked waypoints. 3D terrain is chunked with a bounded GPU buffer cache; 2D draws only the visible viewport.
+- Remote shop works outside the capital. Purchases and guild actions return fresh state and inline feedback, and public guilds have direct join buttons. Existing profiles migrate once to the new capital (80 G expansion supplies); existing levels, equipment, guild memberships, story progress and completed stories are preserved.
