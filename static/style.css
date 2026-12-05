@@ -9,3 +9,25 @@
 .job-panel{margin-top:12px;background:linear-gradient(135deg,#222a45,#141c2e);border-color:#8271b5}.job-panel h4{font-size:13px;color:#d9c1ff;margin:16px 0 8px}.job-panel p{font-size:12px;color:#c5c7dd;line-height:1.5}.job-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:7px}.job-card{background:#161f31;border:1px solid #59617b;border-radius:8px;padding:12px}.job-card.active{border:2px solid #c9a1ff}.job-card strong{font-size:14px;color:#daccff}.job-card button{width:100%;font-size:12px;margin-top:5px}.job-card button:disabled{opacity:.55}#jobFeedback,#portalFeedback,#portalStory{font-size:12px;color:#d9b5ff;line-height:1.6;margin:8px 0}#portalBtn,#openJobs{border-color:#a88cd4;color:#dfccff}
 .sound-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0;padding:8px 10px;background:#182235;border:1px solid #404e67;border-radius:8px}.sound-controls label{margin:0;font-size:11px}.sound-controls input[type=range]{width:110px;padding:0;margin:0;accent-color:#d8abff}.sound-controls button{font-size:11px;padding:6px 8px}.sound-controls span{font-size:11px;color:#b7c5d8;flex:1;min-width:110px}#soundBtn{border-color:#9f8e62;color:#f8dfab}
 .gear-panel{margin-top:12px;background:linear-gradient(135deg,#222b40,#151d2d);border-color:#85764f}.gear-panel h4{font-size:14px;color:#f4d48c;margin:0 0 12px}.gear-panel p{font-size:12px;color:#cdd3df;line-height:1.5}.gear-layout,.equipped-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}.gear-card,.equipped-card{background:#151e2e;border:1px solid #4d5c72;border-radius:8px;padding:12px;min-width:0}.equipped-card strong,.equipped-card span{display:block;font-size:12px;line-height:1.6}.equipped-card strong{color:#d9e7f2}.gear-card select{display:block;width:100%;border:1px solid #57637b;background:#101a2b;color:#e4eaf4;border-radius:6px;padding:7px;font-size:12px;max-width:100%}.gear-card label{margin:8px 0 4px;font-size:11px;color:#b8c5d8}.gear-card button{margin-top:7px;width:100%;font-size:12px}.gear-card button:disabled{opacity:.55}.gear-card small{font-size:11px;color:#c2bdab}#gearPreview,#inventoryPreview{min-height:36px;font-size:12px;line-height:1.5;margin-top:9px}#gearFeedback{color:#f4d68c;min-height:20px;font-size:12px}#gearPrivilege{color:#edd7a4}.gear-open{width:100%;font-size:12px;margin-bottom:8px;color:#f7dca6;border-color:#86744d}@media(max-width:480px){.gear-layout,.equipped-grid{grid-template-columns:1fr}}
+
+/* v0.9 Social and arena */
+.social-panel{border-color:#647b9f;margin-top:14px}
+.social-panel h4{margin:18px 0 8px;color:#e7d9b5;font-size:14px}
+.social-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.social-form input{flex:1;min-width:100px}
+.social-list{display:grid;gap:6px;max-height:260px;overflow:auto}
+.social-list .social-row{display:flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid #3d4c65;border-radius:8px;background:#172638;flex-wrap:wrap}
+.social-row strong{flex:1;min-width:90px;color:#e3efff;overflow-wrap:anywhere}
+.social-row button{font-size:12px;padding:5px 9px}
+.social-empty{font-size:13px;color:#a5b5ca;padding:7px}
+.arena-record{padding:12px;background:#24243a;border:1px solid #b39364;border-radius:8px;color:#ffdda3;font-size:16px;font-weight:bold}
+.arena-hud{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px;margin:8px 0;border-radius:8px;background:#342239;border:1px solid #c76978;color:#ffe6df}
+.arena-hud>div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.arena-hud strong{color:#ffcc69}
+#arenaResult{font-weight:bold;color:#f6d291}
+#friendFeedback,#arenaFeedback{font-size:13px;color:#9eeac2}
+
+.dm-panel{margin-top:12px;padding:12px;border:1px solid #697fa1;border-radius:10px;background:#111d2d}
+.dm-panel h4{margin:0}.dm-panel #dmHistory{height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px;background:#111827;border-radius:8px;margin:10px 0;font-size:13px}
+.dm-message{align-self:flex-start;max-width:85%;background:#263c53;border-radius:10px;padding:7px 11px;display:grid;gap:3px;overflow-wrap:anywhere}
+.dm-message.own{align-self:flex-end;background:#344466}.dm-message small{color:#a6bed8}

@@ -14,6 +14,7 @@ W,H=6400,4000; WORLD={}; SESS={}; MOBS={}; CHAT=[]; NEXT=0; EFFECTS=deque(maxlen
 ADMIN_NAME=os.getenv('CRAZY_ADMIN_NAME','').strip()
 FREE_SHOP_NAME=os.getenv('CRAZY_FREE_SHOP_NAME','').strip()
 GUILDS={}; MEMBERS={}
+FRIENDS={}; DUEL_REQUESTS={}; ARENAS={}; ARENA_BY_PLAYER={}
 
 DATABASE_URL=os.getenv('DATABASE_URL')
 if os.getenv('RENDER') and not DATABASE_URL:
@@ -41,6 +42,10 @@ with db() as c:
     c.execute('CREATE TABLE IF NOT EXISTS google_accounts (subject TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE REFERENCES users(name))')
     c.execute('CREATE TABLE IF NOT EXISTS guilds (name TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(name))')
     c.execute('CREATE TABLE IF NOT EXISTS guild_members (player TEXT PRIMARY KEY REFERENCES users(name), guild TEXT NOT NULL REFERENCES guilds(name))')
+    c.execute('CREATE TABLE IF NOT EXISTS friendships (sender TEXT NOT NULL REFERENCES users(name), receiver TEXT NOT NULL REFERENCES users(name), status TEXT NOT NULL, PRIMARY KEY(sender,receiver))')
+    c.execute('CREATE TABLE IF NOT EXISTS friend_messages (id TEXT PRIMARY KEY, sender TEXT NOT NULL REFERENCES users(name), receiver TEXT NOT NULL REFERENCES users(name), body TEXT NOT NULL, sent_at REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS friend_messages_pair ON friend_messages(sender,receiver,sent_at)')
+    for r in c.execute('SELECT sender,receiver,status FROM friendships').fetchall(): FRIENDS[(r['sender'],r['receiver'])]=r['status']
     for r in c.execute('SELECT name,owner FROM guilds').fetchall(): GUILDS[r['name']]=r['owner']
     for r in c.execute('SELECT player,guild FROM guild_members').fetchall(): MEMBERS[r['player']]=r['guild']
 GOOGLE_CLIENT_ID=os.getenv('GOOGLE_CLIENT_ID','').strip()
@@ -86,7 +91,7 @@ def auth_allowed(ip):
     q.append(t);return True
 
 def password(p,s): return hashlib.scrypt(p.encode(),salt=bytes.fromhex(s),n=16384,r=8,p=1).hex()
-def default(name): return dict(name=name,x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
+def default(name): return dict(name=name,x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
 def load(name):
     with db() as c: r=c.execute('SELECT data FROM users WHERE name=?',(name,)).fetchone()
     raw=json.loads(r['data']);p={**default(name),**raw,'name':name}
@@ -335,6 +340,7 @@ def damage(p,amount):
     if p['hp']==0:
         p['x'],p['y'],p['hp']=3200,2000,p['maxhp'];p['gold']=int(p['gold']*.9);effect('portal',p,actor=p['name']);say(p,'기절! 마을에서 부활했습니다. 골드 10% 감소.');save(p)
 def fight(p,magic=False):
+    if p['name'] in ARENA_BY_PLAYER:return arena_attack(p,magic)
     t=time.monotonic();key='magic' if magic else 'attack';job=job_config(p)
     if t<p[key]:return
     if p['realm']==2 and p['job']=='novice':say(p,'왕도에서 먼저 전직하세요!');return
@@ -342,7 +348,7 @@ def fight(p,magic=False):
     effect('skill' if magic else 'attack',p,actor=p['name'],job=p['job'],radius=job[5] if magic else job[4],label=JOB_SKILLS.get(p['job'],'필살기') if magic else '')
     if magic and job[8]:
         for a in active(t):
-            if a['realm']==p['realm'] and distance(p,a)<260:
+            if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER and distance(p,a)<260:
                 before=a['hp'];a['hp']=min(a['maxhp'],a['hp']+max(1,int(a['maxhp']*job[8])))
                 if a['hp']>before:effect('heal',a,actor=a['name'],amount=a['hp']-before)
     _,quests,_,qkey,_=realm_config(p)
@@ -387,12 +393,156 @@ def guild_action(p,act,name=''):
     if sum(g==found for g in MEMBERS.values())>=20:return say(p,'길드 인원이 가득 찼습니다.')
     with db() as c:c.execute('INSERT INTO guild_members VALUES (?,?)',(player,found))
     MEMBERS[player]=found;say(p,found+' 길드 가입 완료!')
+# Friends are persistent; duels are isolated, consent-based and live in memory.
+def friend_status(p):
+    name=p['name']; online={a['name'] for a in active(time.monotonic())}
+    rows=[(b if a==name else a,s,a==name) for (a,b),s in FRIENDS.items() if name in (a,b)]
+    return {'friends':[{'name':n,'online':n in online,'busy':n in ARENA_BY_PLAYER} for n,s,_ in rows if s=='accepted'],
+            'incoming':[n for n,s,out in rows if s=='pending' and not out],
+            'outgoing':[n for n,s,out in rows if s=='pending' and out]}
+def friend_action(p,act,target):
+    name=p['name']
+    if not isinstance(target,str) or not re.fullmatch(r'[A-Za-z0-9가-힣_]{2,16}',target):return 400,'닉네임을 확인하세요.'
+    with db() as c:
+        row=c.execute('SELECT name FROM users WHERE name=?',(target,)).fetchone()
+        if not row:return 404,'해당 모험가가 없습니다.'
+        target=row['name']
+        if target==name:return 400,'자기 자신을 친구로 등록할 수 없습니다.'
+        pair=next((k for k in ((name,target),(target,name)) if k in FRIENDS),None)
+        if act=='friend_request':
+            if pair:return 409,'이미 친구이거나 요청이 있습니다.'
+            if sum(name in k for k in FRIENDS)>=100 or sum(target in k for k in FRIENDS)>=100:return 409,'친구/요청 목록이 가득 찼습니다.'
+            c.execute('INSERT INTO friendships VALUES (?,?,?)',(name,target,'pending'));FRIENDS[(name,target)]='pending'
+            msg=target+' 님에게 친구 요청을 보냈습니다.'
+        elif act=='friend_accept':
+            if pair!=(target,name) or FRIENDS.get(pair)!='pending':return 400,'받은 친구 요청이 없습니다.'
+            c.execute('UPDATE friendships SET status=? WHERE sender=? AND receiver=?',('accepted',*pair));FRIENDS[pair]='accepted';msg=target+' 님과 친구가 되었습니다!'
+        else:
+            if not pair:return 400,'친구 또는 요청이 없습니다.'
+            if act=='friend_decline' and (pair!=(target,name) or FRIENDS[pair]!='pending'):return 400,'받은 요청이 없습니다.'
+            if act=='friend_cancel' and (pair!=(name,target) or FRIENDS[pair]!='pending'):return 400,'보낸 요청이 없습니다.'
+            if act=='friend_remove' and FRIENDS[pair]!='accepted':return 400,'친구가 아닙니다.'
+            c.execute('DELETE FROM friendships WHERE sender=? AND receiver=?',pair);FRIENDS.pop(pair);msg=target+' 님과의 요청/친구 관계를 삭제했습니다.'
+    say(p,msg);return 200,msg
+
+def are_friends(a,b):
+    return FRIENDS.get((a,b))=='accepted' or FRIENDS.get((b,a))=='accepted'
+
+def direct_messages(p,target):
+    n=p['name']
+    if not isinstance(target,str) or not are_friends(n,target):return None
+    with db() as c:
+        rows=c.execute('SELECT id,sender,receiver,body,sent_at FROM friend_messages WHERE (sender=? AND receiver=?) OR (sender=? AND receiver=?) ORDER BY sent_at DESC,id DESC LIMIT 80',(n,target,target,n)).fetchall()
+    return [dict(r) for r in reversed(rows)]
+
+def direct_send(p,target,body):
+    n=p['name'];t=time.monotonic()
+    if not isinstance(target,str) or not are_friends(n,target):return 403,'수락된 친구에게만 개인 메시지를 보낼 수 있습니다.'
+    if not isinstance(body,str) or not body.strip() or len(body.strip())>160:return 400,'메시지는 1~160자로 입력하세요.'
+    if t-p.get('dm_cd',0)<1:return 429,'잠시 후 다시 보내세요.'
+    body=body.strip()
+    with db() as c:c.execute('INSERT INTO friend_messages VALUES (?,?,?,?,?)',(secrets.token_hex(16),n,target,body,time.time()))
+    p['dm_cd']=t
+    return 200,'개인 메시지를 보냈습니다.'
+
+def arena_status(p):
+    n=p['name'];t=time.monotonic();aid=ARENA_BY_PLAYER.get(n);a=ARENAS.get(aid)
+    result={'wins':p['pvp_wins'],'losses':p['pvp_losses'],'draws':p['pvp_draws'],'last':p.get('arena_result',''),
+            'incoming':[x for (x,y),expiry in DUEL_REQUESTS.items() if y==n and expiry>t],
+            'outgoing':[y for (x,y),expiry in DUEL_REQUESTS.items() if x==n and expiry>t],'match':None}
+    if a:
+        result['match']={'id':aid,'remaining':max(0,round(a['end']-t,1)),'countdown':max(0,round(a['start']-t,1)),
+            'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','defense','gear_weapon_color','gear_armor_color','weapon_rank','armor_rank')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
+            'events':list(a['events'])}
+    return result
+
+def arena_finish(a,winner=None,reason=''):
+    aid=a['id'];ARENAS.pop(aid,None)
+    for name in a['fighters']:
+        ARENA_BY_PLAYER.pop(name,None);p=WORLD.get(name)
+        if not p:continue
+        p['dx']=p['dy']=0;p['move']=0
+        key='pvp_draws' if winner is None else 'pvp_wins' if winner==name else 'pvp_losses'
+        p[key]+=1;p['arena_result']=('무승부' if winner is None else '승리!' if winner==name else '패배')+(' · '+reason if reason else '')
+        say(p,'아레나 '+p['arena_result'])
+        try:save(p)
+        except Exception:pass # batched persistence retries on next tick
+
+def arena_action(p,act,target=None):
+    n=p['name'];t=time.monotonic();aid=ARENA_BY_PLAYER.get(n)
+    if act=='arena_leave':
+        if not aid:return 400,'참가 중인 대전이 없습니다.'
+        a=ARENAS[aid];arena_finish(a,next(x for x in a['fighters'] if x!=n),'기권');return 200,p['msg']
+    if not isinstance(target,str):return 400,'상대를 선택하세요.'
+    other=WORLD.get(target)
+    if act=='duel_decline':
+        if (target,n) not in DUEL_REQUESTS:return 400,'받은 도전이 없습니다.'
+        DUEL_REQUESTS.pop((target,n));say(p,'도전을 거절했습니다.');return 200,p['msg']
+    if act=='duel_cancel':
+        if (n,target) not in DUEL_REQUESTS:return 400,'보낸 도전이 없습니다.'
+        DUEL_REQUESTS.pop((n,target));say(p,'도전을 취소했습니다.');return 200,p['msg']
+    if target==n or not other or t-other['last']>=12:return 400,'접속 중인 상대가 필요합니다.'
+    if aid or target in ARENA_BY_PLAYER:return 409,'이미 대전 중입니다.'
+    if act=='duel_request':
+        if any(n in k for k in DUEL_REQUESTS):return 409,'진행 중인 도전 요청이 있습니다.'
+        if any(target in k for k in DUEL_REQUESTS):return 409,'상대가 다른 도전 요청을 처리 중입니다.'
+        DUEL_REQUESTS[(n,target)]=t+30;say(p,target+' 님에게 30초간 유효한 대전 신청을 보냈습니다.')
+        say(other,n+' 님이 PvP에 도전했습니다! 아레나 메뉴에서 수락하세요.');return 200,p['msg']
+    if act!='duel_accept' or DUEL_REQUESTS.get((target,n),0)<=t:return 400,'유효한 받은 도전이 없습니다.'
+    for k in list(DUEL_REQUESTS):
+        if n in k or target in k:DUEL_REQUESTS.pop(k)
+    aid=secrets.token_hex(8);fighters={}
+    for i,q in enumerate((other,p)):
+        # Snapshot actual character build; arena HP and cooldowns cannot alter the overworld.
+        fighters[q['name']]=dict(name=q['name'],x=240. if i==0 else 720.,y=300.,hp=q['maxhp'],maxhp=q['maxhp'],job=q['job'],level=q['level'],admin=admin(q),atk=q['atk']+gear_bonus(q,'weapon'),defense=2*q['armor']+gear_bonus(q,'armor'),weapon_rank=item_info(q['equipped']['weapon'])['grade'],armor_rank=item_info(q['equipped']['armor'])['grade'],swing=0,skill=0,guard=0,skill_cd=0,attack_cd=0)|gear_appearance(q)
+        ARENA_BY_PLAYER[q['name']]=aid;q['arena_result']='';q['dx']=q['dy']=0;q['move']=0;say(q,'아레나 입장! 3초 후 대전 시작!')
+    ARENAS[aid]=dict(id=aid,start=t+3,end=t+93,fighters=fighters,events=deque(maxlen=12),seq=0)
+    return 200,p['msg']
+
+def arena_attack(p,magic=False):
+    a=ARENAS[ARENA_BY_PLAYER[p['name']]];t=time.monotonic();f=a['fighters'][p['name']];g=next(x for x in a['fighters'].values() if x is not f)
+    if t<a['start'] or t>=a['end']:return
+    cd='skill_cd' if magic else 'attack_cd'
+    if t<f[cd]:return
+    j=JOBS.get(f['job'],JOBS['novice'])
+    reach=j[5] if magic else j[4]
+    f[cd]=t+(j[6] if magic and not f['admin'] else .32 if f['job'] in ('swordsman','assassin','shadowlord') else .45)
+    f['skill' if magic else 'swing']=t+.35
+    a['seq']+=1;event=dict(id=a['seq'],actor=f['name'],kind='skill' if magic else 'attack',x=f['x'],y=f['y'],radius=reach,amount=0)
+    if magic and j[8]:
+        before=f['hp'];f['hp']=min(f['maxhp'],f['hp']+max(1,int(f['maxhp']*j[8])))
+        event['heal']=f['hp']-before
+    if distance(f,g)<=reach and not g['admin']:
+        # Same weapon, class multiplier, armor and class defense formula as overworld.
+        raw=max(1,int(f['atk']*(j[3] if magic else j[2])))
+        amount=g['hp'] if f['admin'] else min(g['hp'],max(1,int(raw*JOBS.get(g['job'],JOBS['novice'])[7])-g['defense']))
+        g['hp']=max(0,g['hp']-amount);event.update(amount=amount,target=g['name'],tx=g['x'],ty=g['y'])
+    a['events'].append(event)
+    if g['hp']==0:arena_finish(a,f['name'],'KO')
+
+def arena_tick(t,dt):
+    for k,expiry in list(DUEL_REQUESTS.items()):
+        if expiry<=t:DUEL_REQUESTS.pop(k,None)
+    for a in list(ARENAS.values()):
+        fs=list(a['fighters'].values());missing=[f for f in fs if f['name'] not in WORLD or t-WORLD[f['name']]['last']>=12]
+        if missing:
+            arena_finish(a,None if len(missing)==2 else next(f['name'] for f in fs if f not in missing),'연결 종료');continue
+        if t>=a['end']:
+            arena_finish(a,None if fs[0]['hp']*fs[1]['maxhp']==fs[1]['hp']*fs[0]['maxhp'] else max(fs,key=lambda f:f['hp']/f['maxhp'])['name'],'시간 종료');continue
+        if t<a['start']:continue
+        for f in fs:
+            p=WORLD[f['name']]
+            if t-p['move']<.7:
+                f['x']=clamp(f['x']+p['dx']*210*dt,65,895);f['y']=clamp(f['y']+p['dy']*210*dt,80,520)
+
+
 def tick():
     last=time.monotonic(); lastsave=last
     while True:
         time.sleep(.05); t=time.monotonic(); dt=min(.15,t-last);last=t
         with LOCK:
-            players=active(t)
+            arena_tick(t,dt)
+            players=[p for p in active(t) if p['name'] not in ARENA_BY_PLAYER]
             for p in players:
                 if t-p['move']<.7:
                     p['x']=clamp(p['x']+p['dx']*210*dt,25,W-25);p['y']=clamp(p['y']+p['dy']*210*dt,25,H-25)
@@ -445,7 +595,7 @@ def snapshot(p):
     guild=MEMBERS.get(p['name'])
     counts=defaultdict(int)
     for g in MEMBERS.values():counts[g]+=1
-    return dict(me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':'난리 대륙' if p['realm']==1 else '각성의 이계','portal':{'x':3200,'y':1850,'enabled':portal_ready(p),'near':portal_at(p),'destination':2 if p['realm']==1 else 1},'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm']],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
+    return dict(friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':'난리 대륙' if p['realm']==1 else '각성의 이계','portal':{'x':3200,'y':1850,'enabled':portal_ready(p),'near':portal_at(p),'destination':2 if p['realm']==1 else 1},'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -517,6 +667,14 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/auth/google':return self.google_start()
         if path=='/auth/google/callback':return self.google_callback()
         if path=='/health':return self.send(200,{'ok':True})
+        if path=='/api/friend-messages':
+            with LOCK:
+                p=self.player()
+                if not p:return self.errorj(401,'로그인해 주세요.')
+                target=parse_qs(urlparse(self.path).query).get('target',[''])[0]
+                messages=direct_messages(p,target)
+                if messages is None:return self.errorj(403,'친구만 메시지를 볼 수 있습니다.')
+                return self.send(200,{'messages':messages})
         if path=='/api/gear-catalog':
             with LOCK:
                 p=self.player()
@@ -566,6 +724,7 @@ class Handler(BaseHTTPRequestHandler):
             p=self.player()
             if not p:return self.errorj(401,'로그인해 주세요.')
             if path=='/api/logout':
+                if p['name'] in ARENA_BY_PLAYER:arena_action(p,'arena_leave')
                 save(p);SESS.pop(self.token(),None);p['last']=0;p['move']=0
                 return self.send(200,{'ok':True},cookie='crazy_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')
             if path=='/api/sync':
@@ -577,6 +736,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,snapshot(p))
             if path!='/api/action':return self.errorj(404,'페이지 없음')
             act=d.get('action')
+            if act=='friend_message':
+                code,msg=direct_send(p,d.get('target'),d.get('body'))
+                if code!=200:return self.errorj(code,msg)
+                return self.send(200,{'ok':True,'msg':msg})
+            if act in ('friend_request','friend_accept','friend_decline','friend_cancel','friend_remove'):
+                code,msg=friend_action(p,act,d.get('target'))
+                if code!=200:return self.errorj(code,msg)
+                return self.send(200,{'ok':True,'msg':msg,'state':snapshot(p)})
+            if act in ('duel_request','duel_accept','duel_decline','duel_cancel','arena_leave'):
+                code,msg=arena_action(p,act,d.get('target'))
+                if code!=200:return self.errorj(code,msg)
+                return self.send(200,{'ok':True,'msg':msg,'state':snapshot(p)})
+            if p['name'] in ARENA_BY_PLAYER and act in ('attack','magic'):
+                arena_attack(p,act=='magic')
+                return self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)})
+            if p['name'] in ARENA_BY_PLAYER and act not in ('move','attack','magic','chat'):
+                return self.errorj(403,'아레나 대전 중에는 사용할 수 없습니다.')
             if act=='move':
                 try:
                     x=float(d.get('x',0));y=float(d.get('y',0));assert math.isfinite(x) and math.isfinite(y)
@@ -628,7 +804,7 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(body,str) and body.strip() and t-p['chat']>=1:
                     p['chat']=t;addchat(p['name'],body.strip()[:160])
             else:return self.errorj(400,'알 수 없는 행동')
-            self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)} if act in ('sword','armor','potion','guild_create','guild_join','guild_leave','return_town','travel','portal','job','gear_buy','gear_equip') else {'ok':True,'msg':p['msg'],'effects':visible_effects(p)})
+            self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)} if act in ('attack','magic') and p['name'] in ARENA_BY_PLAYER or act in ('sword','armor','potion','guild_create','guild_join','guild_leave','return_town','travel','portal','job','gear_buy','gear_equip') else {'ok':True,'msg':p['msg'],'effects':visible_effects(p)})
     def log_message(self,fmt,*args):
         if not self.path.startswith(('/api/','/auth/google')):super().log_message(fmt,*args)
 

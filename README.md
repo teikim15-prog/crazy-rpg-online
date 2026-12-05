@@ -48,3 +48,7 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - 65 purchasable ranks: Normal, Rare, Unique, Ancient, Legendary, Mythic (1–10 each), and 最強 (1–5). Admin gear is a separate numberless rank, granted automatically only to the configured authenticated admin.
 - Common and class-specific weapons/armor have server-authoritative attack and defense bonuses; basic class pieces have higher same-rank stats than common pieces, hidden class pieces higher still. Inventory and equipped slots are persistent; changing jobs automatically falls back to compatible owned gear.
 - Configure `CRAZY_FREE_SHOP_NAME` to an existing canonical account name to make all remote shop purchases free, without granting admin status, invulnerability, job bypass, or admin gear.
+
+## v0.9 — Friends & PvP Arena
+- Persistent nickname-based friend requests, accept/decline/cancel/remove, cross-world online status and persistent private direct messages between accepted friends.
+- Consensual 1v1 real-time duels, 3-second countdown and 90-second match; actual equipment, enhancement, HP, attack, defense, class skills and admin powers with isolated arena HP and cooldowns, KO/timeout/forfeit/disconnect and persistent W/L/D records. All accounts can join, including admins with their existing powers. Potions are disabled; class healing skills work. No overworld gear, gold, HP, or location changes during matches.
