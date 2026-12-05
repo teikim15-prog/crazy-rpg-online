@@ -55,6 +55,7 @@ window.CrazyWorld3D = (() => {
   }
   function monsterModel(m,x,z,e,t){let bob=Math.sin(t*.004+(e.id||0))*0.09;let kind=e.kind;
     if(kind==='boss'){m.disc(x,.06,z,1.8,1.25,color('#30312b'));m.ell(x,1.22+bob,z,1.10,1.14,.76,C.boss,12,8);m.ell(x,2.30+bob,z,.79,.65,.68,C.boss,12,7);for(let side of [-1,1]){m.cyl(x+side*.53,2.57,z,.24,.025,.88,C.gold,7);m.ell(x+side*1.12,1.25,z,.38,.80,.40,C.boss,8,5);m.box(x+side*.29,2.33,z+.63,.22,.12,.09,color('#ffb647'));m.box(x+side*.57,0,z,.45,.63,.60,C.dark);}m.ring(x,.08,z,2.05,.14,color('#c9644a'));}
+    else if(kind==='guardian'){m.disc(x,.05,z,.9,.7,C.dark);m.box(x,1.1,z,.85,1.4,.65,color('#62547d'));m.ell(x,1.86,z,.48,.4,.42,color('#9086b4'),8,5);m.box(x,1.85,z+.4,.6,.12,.07,color('#f8565c'));for(let side of [-1,1]){m.box(x+side*.7,1.1,z,.38,.85,.45,C.metal);m.box(x+side*.27,.1,z,.35,.6,.48,C.dark);}m.box(x+.8,.8,z+.3,.15,1.6,.14,C.metal);}
     else if(kind==='slime'){m.disc(x,.04,z,.75,.57,color('#293b25'));m.ell(x,.51+bob,z,.70,.49,.63,C.slime,12,7);for(let side of [-1,1])m.ell(x+side*.21,.64+bob,z+.52,.10,.13,.07,C.dark,7,4);m.ell(x-.28,.79+bob,z+.28,.12,.09,.05,color('#a5d987'),6,3);}
     else if(kind==='chicken'){m.disc(x,.04,z,.65,.48,color('#34402b'));m.ell(x,.6+bob,z,.53,.48,.58,C.chicken,8,5);m.ell(x,.99+bob,z+.35,.32,.36,.31,C.chicken,8,5);m.ell(x,1.35+bob,z+.32,.25,.13,.17,C.red,6,3);m.ell(x,1.02+bob,z+.66,.20,.10,.15,C.gold,7,4);for(let side of [-1,1]){m.box(x+side*.15,.06,z,.08,.35,.08,C.gold);m.ell(x+side*.2,1.05+bob,z+.59,.055,.07,.05,C.dark,6,3);}}
     else {m.disc(x,.04,z,.73,.52,color('#303a28'));m.ell(x,.65+bob,z,.67,.73,.54,C.monster,10,6);for(let side of [-1,1]){m.ell(x+side*.25,.84+bob,z+.48,.10,.15,.08,C.dark,7,4);m.ell(x+side*.64,.52,z,.18,.26,.19,C.monster,7,4);}m.box(x,.47+bob,z+.51,.32,.11,.06,C.dark);}
@@ -76,7 +77,7 @@ window.CrazyWorld3D = (() => {
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false;canvas.hidden=true;});canvas.addEventListener('webglcontextrestored',()=>{ok=false;canvas.hidden=true;});
     function buffers(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12);});}
     function project(p,vp){let [x,y,z]=p,w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];if(w<=0)return null;let a=(vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w,b=(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w;if(Math.abs(a)>1.15||Math.abs(b)>1.15)return null;return [(a+1)*overlay.width/2,(1-b)*overlay.height/2];}
-    function label(p,e,own){if(!p)return;let [x,y]=p;ctx.font='700 13px system-ui';ctx.textAlign='center';ctx.strokeStyle='#152422';ctx.lineWidth=3;const text=e.player?e.name+' Lv.'+e.level:e.name;ctx.strokeText(text,x,y);ctx.fillStyle=own?'#9ef4d7':e.player?'#f6e2af':'#fff0d0';ctx.fillText(text,x,y);let w=e.kind==='boss'?70:42;ctx.fillStyle='#142323';ctx.fillRect(x-w/2,y+5,w,5);ctx.fillStyle=e.player?'#65d4a1':'#ed7970';ctx.fillRect(x-w/2,y+5,w*clamp(e.hp/e.maxhp,0,1),5);}
+    function label(p,e,own){if(!p)return;let [x,y]=p;ctx.font='700 13px system-ui';ctx.textAlign='center';ctx.strokeStyle='#152422';ctx.lineWidth=3;const text=e.player?e.name+(e.admin?' ADMIN Lv.∞':' Lv.'+e.level):e.name;ctx.strokeText(text,x,y);ctx.fillStyle=own?'#9ef4d7':e.player?'#f6e2af':'#fff0d0';ctx.fillText(text,x,y);let w=e.kind==='boss'?70:42;ctx.fillStyle='#142323';ctx.fillRect(x-w/2,y+5,w,5);ctx.fillStyle=e.player?'#65d4a1':'#ed7970';ctx.fillRect(x-w/2,y+5,w*clamp(e.hp/e.maxhp,0,1),5);}
     function draw(state,input,t){if(!ok)return false;
       const dt=clamp((t-last)/1000,0,.06)||.016;last=t;let me=state.me;let mx=me.x/20,mz=me.y/20;
       if(!lastMe||lastMe!==me.name){camX=mx;camZ=mz;smooth.clear();lastMe=me.name;}
@@ -98,13 +99,13 @@ window.CrazyWorld3D = (() => {
       let vertexOffset=0;const labels=[],seen=new Set();
       const entities=[...state.players.map(p=>({...p,player:true})),...state.mobs];for(let e of entities){let id=e.player?'p:'+e.name:'m:'+e.id;seen.add(id);let isOwn=e.player&&e.name===me.name;let destX=e.x/20,destZ=e.y/20;let p=smooth.get(id);if(!p){p={x:destX,z:destZ,v:0};smooth.set(id,p);}if(!isOwn){p.v=Math.hypot(destX-p.x,destZ-p.z);p.x+=(destX-p.x)*smoothFactor;p.z+=(destZ-p.z)*smoothFactor;}if(Math.hypot(p.x-camX,p.z-camZ)>31)continue;let frame=Math.floor(t/95)%7;
         let model=e.player?cached('p:'+Number(isOwn)+':'+Number(!!e.swing)+':'+(p.v>.05?frame:0)+':'+Number(p.v>.05),m=>playerModel(m,0,0,{swing:e.swing},isOwn,frame*95,p.v>.05?1:0)):cached('m:'+e.kind+':'+frame,m=>monsterModel(m,0,0,{kind:e.kind,id:0},frame*220));
-        vertexOffset=appendModel(model,vertexOffset,p.x,p.z);labels.push([project([p.x,e.player?2.12:e.kind==='boss'?3.9:1.65,p.z],vp),e,isOwn]);}
+        vertexOffset=appendModel(model,vertexOffset,p.x,p.z);if(e.warning){let ring=cached('boss-warning',m=>{m.ring(0,.11,0,7.75,.22,color('#ff4a35'));m.ring(0,.12,0,7.4,.11,color('#ff9b72'));});vertexOffset=appendModel(ring,vertexOffset,p.x,p.z);}labels.push([project([p.x,e.player?2.12:e.kind==='boss'?3.9:1.65,p.z],vp),e,isOwn]);}
       for(let k of smooth.keys())if(!seen.has(k)&&k!=='p:'+me.name)smooth.delete(k);
       buffers(dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,frameBuffer.subarray(0,vertexOffset),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,vertexOffset/9);
       ctx.clearRect(0,0,overlay.width,overlay.height);
       for(let [pos,e,own] of labels)label(pos,e,own);
       // In-world navigation markers.
-      for(let [x,z,name] of [[35.4,21.3,'상점'],[44.6,21.3,'길드'],[40,25,'평화의 마을'],[69.5,9,'대마왕의 영역']]){let p=project([x,4,z],vp);if(p){ctx.textAlign='center';ctx.font='700 14px system-ui';ctx.fillStyle='#e9d7a1';ctx.strokeStyle='#182622';ctx.lineWidth=3;ctx.strokeText(name,...p);ctx.fillText(name,...p);}}
+      for(let [x,z,name] of [[35.4,21.3,'상점'],[44.6,21.3,'길드'],[40,25,'평화의 마을'],[69.5,9,'대마왕의 영역'],[15,11,'서쪽 숲'],[16,39,'남서쪽 농장'],[62.5,39,'동쪽 평원'],[40,6.5,'북쪽 황무지']]){let p=project([x,4,z],vp);if(p){ctx.textAlign='center';ctx.font='700 14px system-ui';ctx.fillStyle='#e9d7a1';ctx.strokeStyle='#182622';ctx.lineWidth=3;ctx.strokeText(name,...p);ctx.fillText(name,...p);}}
       return true;
     }
     return {draw,setQuality(v){q=v;}};

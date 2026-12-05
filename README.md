@@ -21,3 +21,8 @@ Google Cloud Console의 Google Auth Platform에서 웹 애플리케이션 OAuth 
 
 ## 3D 업데이트
 WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이션 캐시, 저사양 그래픽 모드, WebGL 미지원 시 2D 호환 모드. 이동 및 월드 상태 조회를 하나의 요청으로 결합하고 위치 예측과 보간을 적용했습니다. 무료 서버 및 플레이어 기기에 따라 성능과 지연이 달라지며 실제 대규모 동시접속 성능은 검증하지 않았습니다.
+
+### v0.4: Main story, guilds and administrator
+- Five persistent story chapters: slime, potato, chicken, guardian and the final 4,200 HP boss. The boss is gated behind chapter 4, with a telegraphed area attack.
+- Shop costs and town-return action are visible; guild creation, joining, leaving and ownership transfer are persistent.
+- Set `CRAZY_ADMIN_NAME` on the server to an **existing authenticated account's canonical name**. The name is reserved against signup when configured. Administrators have invulnerability, instant kills, free purchases and unlimited-level/power presentation; finite internal numbers remain compatible with JSON and existing saves.

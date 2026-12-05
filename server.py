@@ -11,6 +11,8 @@ from urllib.request import Request, urlopen
 import base64
 ROOT=Path(__file__).resolve().parent; DB=ROOT/'world.sqlite3'; LOCK=threading.RLock()
 W,H=1600,1000; WORLD={}; SESS={}; MOBS={}; CHAT=[]; NEXT=0
+ADMIN_NAME=os.getenv('CRAZY_ADMIN_NAME','').strip()
+GUILDS={}; MEMBERS={}
 
 DATABASE_URL=os.getenv('DATABASE_URL')
 if os.getenv('RENDER') and not DATABASE_URL:
@@ -36,6 +38,10 @@ with db() as c:
     c.execute('CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY COLLATE NOCASE, salt TEXT NOT NULL, hash TEXT NOT NULL, data TEXT NOT NULL)')
     if DATABASE_URL: c.execute('CREATE UNIQUE INDEX IF NOT EXISTS users_name_ci ON users (lower(name))')
     c.execute('CREATE TABLE IF NOT EXISTS google_accounts (subject TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE REFERENCES users(name))')
+    c.execute('CREATE TABLE IF NOT EXISTS guilds (name TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(name))')
+    c.execute('CREATE TABLE IF NOT EXISTS guild_members (player TEXT PRIMARY KEY REFERENCES users(name), guild TEXT NOT NULL REFERENCES guilds(name))')
+    for r in c.execute('SELECT name,owner FROM guilds').fetchall(): GUILDS[r['name']]=r['owner']
+    for r in c.execute('SELECT player,guild FROM guild_members').fetchall(): MEMBERS[r['player']]=r['guild']
 GOOGLE_CLIENT_ID=os.getenv('GOOGLE_CLIENT_ID','').strip()
 GOOGLE_CLIENT_SECRET=os.getenv('GOOGLE_CLIENT_SECRET','').strip()
 GOOGLE_REDIRECT_URI=os.getenv('GOOGLE_REDIRECT_URI','https://crazy-rpg-online-aexa.onrender.com/auth/google/callback').strip()
@@ -79,10 +85,10 @@ def auth_allowed(ip):
     q.append(t);return True
 
 def password(p,s): return hashlib.scrypt(p.encode(),salt=bytes.fromhex(s),n=16384,r=8,p=1).hex()
-def default(name): return dict(name=name,x=800.,y=500.,hp=100,maxhp=100,level=1,xp=0,gold=0,atk=22,potions=3,kills=0,weapon=0,armor=0)
+def default(name): return dict(name=name,x=800.,y=500.,hp=100,maxhp=100,level=1,xp=0,gold=0,atk=22,potions=3,kills=0,weapon=0,armor=0,quest=0,quest_kills=0)
 def load(name):
     with db() as c: r=c.execute('SELECT data FROM users WHERE name=?',(name,)).fetchone()
-    p=json.loads(r['data']); p.update(last=time.monotonic(),dx=0,dy=0,move=0,attack=0,magic=0,hit=0,chat=0,msg='난리 월드에 오신 것을 환영합니다!',notice=0); return p
+    p={**default(name),**json.loads(r['data']),'name':name}; p.update(return_cd=0,last=time.monotonic(),dx=0,dy=0,move=0,attack=0,magic=0,hit=0,chat=0,msg='난리 월드에 오신 것을 환영합니다!',notice=0); return p
 
 def save(p):
     data={k:p[k] for k in default(p['name'])}
@@ -96,29 +102,92 @@ def addchat(name,body):
 
 def distance(a,b): return math.hypot(a['x']-b['x'],a['y']-b['y'])
 def clamp(x,a,b): return max(a,min(b,x))
+QUESTS=[
+    ('1장 · 마을을 구하라','미친 슬라임', 'slime',5,120,80,'서쪽 숲'),
+    ('2장 · 감자의 반란','성난 감자','potato',6,240,140,'남서쪽 농장'),
+    ('3장 · 폭주 치킨 군단','폭주 치킨','chicken',8,420,220,'동쪽 평원'),
+    ('4장 · 어둠의 성문','어둠의 수호자','guardian',5,650,320,'북쪽 황무지'),
+    ('최종장 · 난리 대마왕','난리 대마왕','boss',1,1500,1000,'북동쪽 대마왕 성')
+]
+STORY_TEXT=[
+    '평화로운 마을에 정체불명의 슬라임 떼가 나타났다. 주민들을 구하고 첫 장비를 마련하자.',
+    '슬라임의 흔적은 감자 농장으로 이어진다. 마왕의 저주에 걸린 감자를 물리치자.',
+    '저주가 퍼져 폭주 치킨 군단이 동쪽 평원을 점령했다. 전투력을 키워 길을 열자.',
+    '마왕의 성문을 어둠의 수호자들이 지킨다. 수호자를 무찌르고 최종 결전의 자격을 얻자.',
+    '모든 단서를 모았다. 마왕의 광역 공격을 피하며 최후의 전투에서 승리하자.'
+]
+def admin(p): return bool(ADMIN_NAME and p['name']==ADMIN_NAME)
+def in_town(p): return 650<p['x']<950 and 350<p['y']<650
 def spawn(i):
-    kinds=[('미친 슬라임',45,8,8,55,'slime'),('성난 감자',85,12,14,44,'potato'),('폭주 치킨',110,15,22,80,'chicken'),('난리 대마왕',700,25,180,43,'boss')]
-    k=kinds[3 if i==24 else i%3]; x=random.choice([random.uniform(75,590),random.uniform(1010,1525)]); y=random.uniform(75,925)
-    if i==24: x,y=1400,180
-    return dict(id=i,name=k[0],x=x,y=y,hp=k[1],maxhp=k[1],dmg=k[2],gold=k[3],speed=k[4],kind=k[5],cd=0,respawn=0)
-for i in range(25): MOBS[i]=spawn(i)
-
+    kinds=[('미친 슬라임',45,7,10,45,'slime',16),('성난 감자',95,12,18,43,'potato',24),('폭주 치킨',170,18,30,65,'chicken',38),('어둠의 수호자',350,27,65,48,'guardian',70),('난리 대마왕',4200,44,900,45,'boss',500)]
+    idx=0 if i<8 else 1 if i<15 else 2 if i<21 else 3 if i<28 else 4
+    zones=[(100,550,180,440),(100,550,650,900),(1020,1510,550,920),(550,1050,75,270),(1400,1400,180,180)]
+    k=kinds[idx]; a,b,c,d=zones[idx];x,y=random.uniform(a,b),random.uniform(c,d)
+    return dict(id=i,name=k[0],x=x,y=y,home_x=x,home_y=y,hp=k[1],maxhp=k[1],dmg=k[2],gold=k[3],speed=k[4],kind=k[5],xp=k[6],cd=0,respawn=0,warning=0,pulse=0,hitters=set())
+for i in range(29): MOBS[i]=spawn(i)
 def active(t): return [p for p in WORLD.values() if t-p['last']<12]
+def level_up(p):
+    while p['xp']>=p['level']*45:
+        p['xp']-=p['level']*45;p['level']+=1;p['maxhp']+=20;p['hp']=p['maxhp'];p['atk']+=8
+def quest_progress(p,m):
+    j=p['quest']
+    if j>=len(QUESTS) or m['kind']!=QUESTS[j][2]:return False
+    q=QUESTS[j];p['quest_kills']+=1
+    if p['quest_kills']>=q[3]:
+        p['quest']+=1;p['quest_kills']=0;p['xp']+=q[4];p['gold']+=q[5];level_up(p)
+        say(p, ('스토리 완결! 난리 대륙의 영웅이 되었습니다!' if p['quest']==len(QUESTS) else q[0]+' 완료! 다음 장: '+QUESTS[p['quest']][0])+f" (+{q[5]} G)")
+        return True
+    return False
+def damage(p,amount):
+    if admin(p):p['hp']=p['maxhp'];return
+    p['hp']=max(0,p['hp']-max(1,amount-2*p['armor']))
+    if p['hp']==0:
+        p['x'],p['y'],p['hp']=800,500,p['maxhp'];p['gold']=int(p['gold']*.9);say(p,'기절! 마을에서 부활했습니다. 골드 10% 감소.');save(p)
 def fight(p,magic=False):
     t=time.monotonic(); key='magic' if magic else 'attack'
     if t<p[key]:return
-    p[key]=t+(6 if magic else .45); p['hit']=t+.25
+    p[key]=t+(6 if magic and not admin(p) else .45); p['hit']=t+.25
     targets=[m for m in MOBS.values() if m['hp']>0 and distance(p,m)<(190 if magic else 82)+(20 if m['kind']=='boss' else 0)]
     for m in targets:
-        m['hp']=max(0,m['hp']-p['atk']*(3 if magic else 1))
+        if m['kind']=='boss' and p['quest']<4 and not admin(p):
+            say(p,'대마왕은 1~4장 완료 후 도전할 수 있습니다!');continue
+        m['hitters'].add(p['name']);m['hp']=max(0,m['hp']-(m['hp'] if admin(p) else p['atk']*(3 if magic else 1)))
         if not m['hp']:
-            p['gold']+=m['gold']; p['xp']+=70 if m['kind']=='boss' else 16; p['kills']+=1; m['respawn']=t+(25 if m['kind']=='boss' else 6)
-            say(p,f"{m['name']} 처치! +{m['gold']} G")
-            if m['kind']=='boss':addchat('SYSTEM',p['name']+' 님이 난리 대마왕을 처치했습니다!')
-            while p['xp']>=p['level']*45:
-                p['xp']-=p['level']*45; p['level']+=1;p['maxhp']+=15;p['hp']=p['maxhp'];p['atk']+=5;say(p,f"LEVEL UP! Lv.{p['level']}")
-            save(p)
-
+            p['gold']+=m['gold'];p['xp']+=m['xp'];p['kills']+=1;m['respawn']=t+(40 if m['kind']=='boss' else 7)
+            say(p,f"{m['name']} 처치! +{m['gold']} G");level_up(p);quest_progress(p,m);save(p)
+            if m['kind']=='boss':
+                addchat('SYSTEM',p['name']+' 님이 난리 대마왕을 처치했습니다!')
+                for name in m['hitters']-{p['name']}:
+                    a=WORLD.get(name)
+                    if a and t-a['last']<12 and a['quest']==4:quest_progress(a,m);save(a)
+def guild_action(p,act,name=''):
+    player=p['name']; current=MEMBERS.get(player)
+    if act=='guild_leave':
+        if not current:return say(p,'가입한 길드가 없습니다.')
+        others=[a for a,g in MEMBERS.items() if g==current and a!=player]
+        with db() as c:
+            c.execute('DELETE FROM guild_members WHERE player=?',(player,))
+            if GUILDS[current]==player:
+                if others:c.execute('UPDATE guilds SET owner=? WHERE name=?',(others[0],current))
+                else:c.execute('DELETE FROM guilds WHERE name=?',(current,))
+        MEMBERS.pop(player)
+        if GUILDS[current]==player:
+            if others:GUILDS[current]=others[0]
+            else:GUILDS.pop(current)
+        return say(p,'길드에서 탈퇴했습니다.')
+    if current:return say(p,'먼저 현재 길드에서 탈퇴해 주세요.')
+    if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9가-힣_]{2,16}',name):return say(p,'길드 이름은 한글/영문/숫자/밑줄 2~16자로 입력하세요.')
+    found=next((g for g in GUILDS if g.casefold()==name.casefold()),None)
+    if act=='guild_create':
+        if found:return say(p,'이미 존재하는 길드 이름입니다.')
+        with db() as c:
+            c.execute('INSERT INTO guilds VALUES (?,?)',(name,player))
+            c.execute('INSERT INTO guild_members VALUES (?,?)',(player,name))
+        GUILDS[name]=player;MEMBERS[player]=name;return say(p,name+' 길드 창설 완료!')
+    if not found:return say(p,'해당 길드를 찾을 수 없습니다.')
+    if sum(g==found for g in MEMBERS.values())>=20:return say(p,'길드 인원이 가득 찼습니다.')
+    with db() as c:c.execute('INSERT INTO guild_members VALUES (?,?)',(player,found))
+    MEMBERS[player]=found;say(p,found+' 길드 가입 완료!')
 def tick():
     last=time.monotonic(); lastsave=last
     while True:
@@ -132,16 +201,23 @@ def tick():
                 if not m['hp']:
                     if t>=m['respawn']:MOBS[i]=spawn(i)
                     continue
-                possible=[p for p in players if not (650<p['x']<950 and 350<p['y']<650)]
+                possible=[p for p in players if not in_town(p) and (m['kind']!='boss' or p['quest']>=4 or admin(p))]
+                if m['warning'] and t>=m['warning']:
+                    m['warning']=0
+                    for q in possible:
+                        if distance(q,m)<155:damage(q,80)
                 if not possible:continue
                 p=min(possible,key=lambda p:distance(p,m));d=distance(p,m)
-                if d>360:continue
-                if d>30:
+                if d>360 or math.hypot(m['x']-m['home_x'],m['y']-m['home_y'])>400:
+                    dx=m['home_x']-m['x'];dy=m['home_y']-m['y'];dist=math.hypot(dx,dy)
+                    if dist>5:m['x']+=dx/dist*m['speed']*dt;m['y']+=dy/dist*m['speed']*dt
+                    continue
+                if m['kind']=='boss' and d<190 and t>=m['pulse']:
+                    m['pulse']=t+5;m['warning']=t+1.4
+                if d>30 and not m['warning']:
                     m['x']+= (p['x']-m['x'])/d*m['speed']*dt;m['y']+=(p['y']-m['y'])/d*m['speed']*dt
                 if d<40 and t>=m['cd']:
-                    m['cd']=t+1.2;p['hp']=max(0,p['hp']-m['dmg'])
-                    if p['hp']==0:
-                        p['x'],p['y'],p['hp']=800,500,p['maxhp'];p['gold']=int(p['gold']*.9);say(p,'기절! 마을에서 부활했습니다. 골드 10% 감소.');save(p)
+                    m['cd']=t+1.2;damage(p,m['dmg'])
             if t-lastsave>8:
                 # Keep the tick responsive: reuse one connection for batched saves,
                 # and do not rewrite inactive profiles whose state has not changed.
@@ -164,7 +240,13 @@ def tick():
 
 def snapshot(p):
     t=time.monotonic()
-    return dict(me={**{k:p[k] for k in default(p['name'])},'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level')}|{'swing':a['hit']>t} for a in active(t)],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')} for m in MOBS.values() if m['hp']>0],chat=CHAT,online=len(active(t)))
+    q=QUESTS[p['quest']] if p['quest']<len(QUESTS) else None
+    story=dict(description=STORY_TEXT[p['quest']] if q else '마왕의 저주가 풀렸습니다. 난리 대륙에 평화가 돌아왔어요!',stage=p['quest']+1,title=q[0] if q else '스토리 완결 · 난리 대륙의 영웅',target=q[1] if q else '',goal=q[3] if q else 0,count=p['quest_kills'],zone=q[6] if q else '',gold=q[5] if q else 0,completed=q is None)
+    guild=MEMBERS.get(p['name'])
+    counts=defaultdict(int)
+    for g in MEMBERS.values():counts[g]+=1
+    return dict(me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level')}|{'swing':a['hit']>t,'admin':admin(a)} for a in active(t)],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['hp']>0],chat=CHAT,online=len(active(t)))
+
 
 class Handler(BaseHTTPRequestHandler):
     def send(self,status,data,ctype='application/json; charset=utf-8',cookie=None):
@@ -265,7 +347,7 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as c:
                     row=c.execute('SELECT * FROM users WHERE name=?',(name,)).fetchone()
                     if path=='/api/signup':
-                        if name.lower() in ('system','admin','moderator'):return self.errorj(400,'사용할 수 없는 닉네임입니다.')
+                        if name.lower() in ('system','admin','moderator') or (ADMIN_NAME and name.casefold()==ADMIN_NAME.casefold()):return self.errorj(400,'사용할 수 없는 닉네임입니다.')
                         if row:return self.errorj(409,'이미 사용 중인 닉네임입니다.')
                         salt=secrets.token_hex(16);c.execute('INSERT INTO users VALUES(?,?,?,?)',(name,salt,password(pw,salt),json.dumps(default(name),ensure_ascii=False)))
                     else:
@@ -298,11 +380,18 @@ class Handler(BaseHTTPRequestHandler):
             elif act=='magic':fight(p,True)
             elif act=='heal':
                 if p['potions'] and p['hp']<p['maxhp']:p['potions']-=1;p['hp']=min(p['maxhp'],p['hp']+60);say(p,'체력 회복!');save(p)
+            elif act=='return_town':
+                t=time.monotonic()
+                if t<p['return_cd']:say(p,'귀환 재사용 대기 중입니다.')
+                else:
+                    p['x'],p['y']=800,500;p['dx']=p['dy']=0;p['move']=0;p['return_cd']=t+30;say(p,'평화의 마을로 귀환했습니다.');save(p)
+            elif act in ('guild_create','guild_join','guild_leave'):guild_action(p,act,d.get('name',''))
             elif act in ('sword','armor','potion'):
-                if not (650<p['x']<950 and 350<p['y']<650):say(p,'마을(초록 광장)에서만 상점 이용 가능!')
+                if not in_town(p):say(p,'마을(초록 광장)에서만 상점 이용 가능!')
                 else:
                     cost=15 if act=='potion' else (30+20*p['weapon'] if act=='sword' else 35+20*p['armor'])
-                    if p['gold']<cost:say(p,'골드가 부족합니다.')
+                    if admin(p):cost=0
+                    if p['gold']<cost:say(p,f'골드 부족! {cost} G 필요.')
                     else:
                         p['gold']-=cost
                         if act=='sword':p['weapon']+=1;p['atk']+=12
@@ -314,7 +403,7 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(body,str) and body.strip() and t-p['chat']>=1:
                     p['chat']=t;addchat(p['name'],body.strip()[:160])
             else:return self.errorj(400,'알 수 없는 행동')
-            self.send(200,{'ok':True})
+            self.send(200,{'ok':True,'msg':p['msg']})
     def log_message(self,fmt,*args):
         if not self.path.startswith(('/api/','/auth/google')):super().log_message(fmt,*args)
 
