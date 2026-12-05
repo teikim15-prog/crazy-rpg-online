@@ -85,7 +85,7 @@ def auth_allowed(ip):
     q.append(t);return True
 
 def password(p,s): return hashlib.scrypt(p.encode(),salt=bytes.fromhex(s),n=16384,r=8,p=1).hex()
-def default(name): return dict(name=name,x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,quest=0,quest_kills=0,map_version=2)
+def default(name): return dict(name=name,x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,job='novice',realm2_unlocked=False)
 def load(name):
     with db() as c: r=c.execute('SELECT data FROM users WHERE name=?',(name,)).fetchone()
     raw=json.loads(r['data']);p={**default(name),**raw,'name':name}
@@ -152,56 +152,114 @@ KINDS=[
     ('서리 기사',950,52,145,55,'ice',155),('용암 정령',1300,64,185,58,'fire',190),
     ('폭풍 드레이크',1800,78,240,75,'dragon',250),('난리 대마왕',12500,110,2400,48,'boss',1600)
 ]
+REGIONS2=[
+ ('town','각성의 왕도',3200,2000,2900,3500,1700,2300,'#657a9b'),
+ ('astral','별빛 수림',2200,1800,1200,2700,1050,2450,'#507d8d'),
+ ('ruin','망각의 유적',1900,2900,800,2600,2500,3700,'#9a7d68'),
+ ('beast','천둥 초원',4100,2600,3700,5200,2400,3700,'#678c71'),
+ ('knight','검은 왕국',3200,1150,2700,3650,500,1500,'#64657f'),
+ ('shadow','그림자 협곡',850,1550,100,1100,600,2400,'#4a486c'),
+ ('titan','태고의 사막',3900,1000,3700,5000,100,1500,'#ad8d77'),
+ ('frost','영원의 빙궁',1800,650,1250,2650,100,950,'#a2cdd4'),
+ ('inferno','심연의 화산',5550,2100,5250,6300,1400,2900,'#a05b59'),
+ ('wyrm','용왕의 고원',5600,3350,5250,6300,3000,3900,'#8265ac'),
+ ('abyss','혼돈의 성역',5650,750,5100,6300,100,1300,'#59395e')]
+# name, HP, damage, gold, speed, kind, XP. World 2 is a separate multiplayer instance.
+KINDS2=[
+ ('별빛 망령',2800,95,300,55,'astral',340),('고대 파수꾼',3700,115,400,50,'ruin',450),
+ ('천둥 야수',4600,135,500,80,'beast',560),('검은 기사',6000,155,600,62,'knight',700),
+ ('그림자 암살자',7800,175,720,95,'shadow',850),('태고의 거인',9800,195,850,45,'titan',1000),
+ ('빙결 군주',12500,220,1050,65,'frost',1200),('심연의 악령',15500,250,1300,70,'inferno',1500),
+ ('고대 용왕',19000,280,1600,85,'wyrm',1900),('태초의 혼돈왕',90000,390,12000,55,'abyss',10000)]
+QUESTS2=[(f'{i+1}장 · {r[1]}의 시련' if i<9 else '월드 2 최종장 · 태초의 혼돈왕',k[0],k[5],(8+i if i<9 else 1),1200+i*700 if i<9 else 16000,700+i*400 if i<9 else 10000,r[1]) for i,(r,k) in enumerate(zip(REGIONS2[1:],KINDS2))]
+STORY2=['별빛 숲에서 각성의 힘을 시험하라.','잊힌 왕국의 비밀을 밝혀라.','천둥 야수를 이겨 새로운 힘을 얻자.','검은 왕국의 기사단을 돌파하자.','그림자 속 숨은 직업의 단서를 찾아라.','거인에게서 태고의 문장을 되찾자.','얼어붙은 궁전의 봉인을 풀자.','심연의 불꽃을 제압하라.','용왕의 시험을 통과하라.','혼돈왕을 쓰러뜨리고 세계를 구원하라.']
+# job: name, description, normal multiplier, skill multiplier, attack range, skill range, cooldown, received damage multiplier, heal percent.
+JOBS={
+ 'novice':('초보 모험가','전직 전',1,3,82,190,6,1,0),
+ 'warrior':('전사','튼튼한 방어 · 대지 강타',1.28,3.8,95,205,6,.70,0),
+ 'swordsman':('검사','빠르고 강력한 연속 베기',1.65,4.1,105,170,4.5,.90,0),
+ 'mage':('마법사','광역 마법 · 긴 사거리',.9,6.4,135,340,5.5,1.05,0),
+ 'archer':('궁수','원거리 공격 · 화살 폭우',1.35,3.4,240,320,5,.95,0),
+ 'assassin':('암살자','빠른 기습 · 치명적인 일격',1.8,5.2,95,150,4,.96,0),
+ 'priest':('성직자','빛의 일격 · 자신과 주변 아군 회복',1.1,2.8,120,250,5,.82,.22),
+ 'dragonknight':('용기사','용의 방패 · 용염 폭발',1.85,6.3,125,280,4.8,.62,0),
+ 'shadowlord':('그림자 군주','그림자 일섬 · 초고속 공격',2.3,7.2,135,235,3.8,.80,0),
+ 'chronomancer':('시간술사','시간 폭풍 · 짧은 필살기 재사용',1.4,8.0,190,380,3.3,.86,0),
+ 'paladin':('성검의 수호자','성역 · 강한 방어와 아군 회복',1.7,5.2,145,300,4.5,.48,.3),
+ 'chaos':('혼돈의 계승자','태초의 힘 · 혼돈 폭발',2.8,9.0,210,430,3.5,.55,.12)
+}
+JOB_SKILLS={'novice':'필살기','warrior':'대지 강타','swordsman':'연속 베기','mage':'광역 마법','archer':'화살 폭우','assassin':'치명적 일격','priest':'빛의 축복','dragonknight':'용염 폭발','shadowlord':'그림자 일섬','chronomancer':'시간 폭풍','paladin':'성역','chaos':'혼돈 폭발'}
+BASIC_JOBS=('warrior','swordsman','mage','archer','assassin','priest')
+HIDDEN_JOBS={
+ 'dragonknight':('월드 2 3장 완료 + 무기 +5',lambda p:p['quest2']>=3 and p['weapon']>=5),
+ 'shadowlord':('월드 2 4장 완료 + 누적 처치 100',lambda p:p['quest2']>=4 and p['kills']>=100),
+ 'chronomancer':('월드 2 5장 완료 + 레벨 35',lambda p:p['quest2']>=5 and p['level']>=35),
+ 'paladin':('월드 2 6장 완료 + 갑옷 +5',lambda p:p['quest2']>=6 and p['armor']>=5),
+ 'chaos':('월드 2 최종장 완료',lambda p:p['quest2']>=len(QUESTS2))
+}
 def admin(p): return bool(ADMIN_NAME and p['name']==ADMIN_NAME)
 def in_town(p): return 2900<p['x']<3500 and 1700<p['y']<2300
+def realm_config(p):return (REGIONS2,QUESTS2,STORY2,'quest2','quest2_kills') if p['realm']==2 else (REGIONS,QUESTS,STORY_TEXT,'quest','quest_kills')
 def region_at(p):
-    for r in REGIONS:
+    for r in realm_config(p)[0]:
         if r[4]<=p['x']<=r[5] and r[6]<=p['y']<=r[7]:return r[1]
     return '모험의 대륙'
 def spawn(i):
-    idx=min(i//15,9);k=KINDS[idx];r=REGIONS[idx+1]
+    realm=1 if i<136 else 2;index=i if realm==1 else i-136
+    idx=min(index//15,9);k=(KINDS if realm==1 else KINDS2)[idx];r=(REGIONS if realm==1 else REGIONS2)[idx+1]
     if idx==9:x,y=5900,650
     else:
         x,y=random.uniform(r[4]+80,r[5]-80),random.uniform(r[6]+80,r[7]-80)
         while math.hypot(x-r[2],y-r[3])<230:
             x,y=random.uniform(r[4]+80,r[5]-80),random.uniform(r[6]+80,r[7]-80)
-    return dict(id=i,name=k[0],x=x,y=y,home_x=x,home_y=y,hp=k[1],maxhp=k[1],dmg=k[2],gold=k[3],speed=k[4],kind=k[5],xp=k[6],cd=0,respawn=0,warning=0,pulse=0,hitters=set())
-for i in range(136): MOBS[i]=spawn(i)
+    return dict(id=i,realm=realm,name=k[0],x=x,y=y,home_x=x,home_y=y,hp=k[1],maxhp=k[1],dmg=k[2],gold=k[3],speed=k[4],kind=k[5],xp=k[6],cd=0,respawn=0,warning=0,pulse=0,hitters=set())
+for i in range(272): MOBS[i]=spawn(i)
+def job_config(p):return JOBS.get(p['job'],JOBS['novice'])
+def job_unlocked(p,j):return j in BASIC_JOBS or j in HIDDEN_JOBS and (admin(p) or HIDDEN_JOBS[j][1](p))
+def portal_ready(p):return p['quest']>=len(QUESTS)
+def portal_at(p):return math.hypot(p['x']-3200,p['y']-1850)<=135
 def active(t): return [p for p in WORLD.values() if t-p['last']<12]
 def level_up(p):
     while p['xp']>=p['level']*45:
         p['xp']-=p['level']*45;p['level']+=1;p['maxhp']+=20;p['hp']=p['maxhp'];p['atk']+=8
 def quest_progress(p,m):
-    j=p['quest']
-    if j>=len(QUESTS) or m['kind']!=QUESTS[j][2]:return False
-    q=QUESTS[j];p['quest_kills']+=1
-    if p['quest_kills']>=q[3]:
-        p['quest']+=1;p['quest_kills']=0;p['xp']+=q[4];p['gold']+=q[5];level_up(p)
-        say(p, ('스토리 완결! 난리 대륙의 영웅이 되었습니다!' if p['quest']==len(QUESTS) else q[0]+' 완료! 다음 장: '+QUESTS[p['quest']][0])+f" (+{q[5]} G)")
-        return True
+    _,quests,_,key,kills=realm_config(p);j=p[key]
+    if p['realm']!=m['realm'] or j>=len(quests) or m['kind']!=quests[j][2] or (p['realm']==2 and p['job']=='novice'):return False
+    q=quests[j];p[kills]+=1
+    if p[kills]>=q[3]:
+        p[key]+=1;p[kills]=0;p['xp']+=q[4];p['gold']+=q[5];level_up(p)
+        if p[key]==len(quests):
+            msg='월드 1 완결! 수도의 차원 포탈이 열렸습니다!' if p['realm']==1 else '월드 2 완결! 혼돈의 계승자 직업이 해금되었습니다!'
+        else:msg=q[0]+' 완료! 다음 장: '+quests[p[key]][0]
+        say(p,msg+f" (+{q[5]} G)");return True
     return False
 def damage(p,amount):
     if admin(p):p['hp']=p['maxhp'];return
-    p['hp']=max(0,p['hp']-max(1,amount-2*p['armor']))
+    p['hp']=max(0,p['hp']-max(1,int(amount*job_config(p)[7])-2*p['armor']))
     if p['hp']==0:
         p['x'],p['y'],p['hp']=3200,2000,p['maxhp'];p['gold']=int(p['gold']*.9);say(p,'기절! 마을에서 부활했습니다. 골드 10% 감소.');save(p)
 def fight(p,magic=False):
-    t=time.monotonic(); key='magic' if magic else 'attack'
+    t=time.monotonic();key='magic' if magic else 'attack';job=job_config(p)
     if t<p[key]:return
-    p[key]=t+(6 if magic and not admin(p) else .45); p['hit']=t+.25
-    targets=[m for m in MOBS.values() if m['hp']>0 and distance(p,m)<(190 if magic else 82)+(20 if m['kind']=='boss' else 0)]
+    if p['realm']==2 and p['job']=='novice':say(p,'왕도에서 먼저 전직하세요!');return
+    p[key]=t+(job[6] if magic and not admin(p) else .32 if p['job'] in ('swordsman','assassin','shadowlord') else .45);p['hit']=t+.25
+    if magic and job[8]:
+        for a in active(t):
+            if a['realm']==p['realm'] and distance(p,a)<260:a['hp']=min(a['maxhp'],a['hp']+max(1,int(a['maxhp']*job[8])))
+    _,quests,_,qkey,_=realm_config(p)
+    targets=[m for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and distance(p,m)<(job[5] if magic else job[4])+(20 if m['kind'] in ('boss','abyss') else 0)]
     for m in targets:
-        if m['kind']=='boss' and p['quest']<9 and not admin(p):
-            say(p,'대마왕은 1~9장 완료 후 도전할 수 있습니다!');continue
-        m['hitters'].add(p['name']);m['hp']=max(0,m['hp']-(m['hp'] if admin(p) else p['atk']*(3 if magic else 1)))
+        if m['kind'] in ('boss','abyss') and p[qkey]<len(quests)-1 and not admin(p):
+            say(p,'이전 스토리를 완료한 뒤 최종 보스에 도전할 수 있습니다!');continue
+        m['hitters'].add(p['name']);m['hp']=max(0,m['hp']-(m['hp'] if admin(p) else max(1,int(p['atk']*(job[3] if magic else job[2])))))
         if not m['hp']:
-            p['gold']+=m['gold'];p['xp']+=m['xp'];p['kills']+=1;m['respawn']=t+(40 if m['kind']=='boss' else 7)
+            p['gold']+=m['gold'];p['xp']+=m['xp'];p['kills']+=1;m['respawn']=t+(40 if m['kind'] in ('boss','abyss') else 7)
             say(p,f"{m['name']} 처치! +{m['gold']} G");level_up(p);quest_progress(p,m);save(p)
-            if m['kind']=='boss':
-                addchat('SYSTEM',p['name']+' 님이 난리 대마왕을 처치했습니다!')
+            if m['kind'] in ('boss','abyss'):
+                addchat('SYSTEM',p['name']+' 님이 '+m['name']+'을 처치했습니다!')
                 for name in m['hitters']-{p['name']}:
                     a=WORLD.get(name)
-                    if a and t-a['last']<12 and a['quest']==9:quest_progress(a,m);save(a)
+                    if a and a['realm']==p['realm'] and t-a['last']<12 and a[qkey]==len(quests)-1:quest_progress(a,m);save(a)
 def guild_action(p,act,name=''):
     player=p['name']; current=MEMBERS.get(player)
     if act=='guild_leave':
@@ -243,18 +301,18 @@ def tick():
                 if not m['hp']:
                     if t>=m['respawn']:MOBS[i]=spawn(i)
                     continue
-                possible=[p for p in players if not in_town(p) and (m['kind']!='boss' or p['quest']>=9 or admin(p))]
+                possible=[p for p in players if p['realm']==m['realm'] and not in_town(p) and (m['kind'] not in ('boss','abyss') or p['quest' if m['realm']==1 else 'quest2']>=9 or admin(p))]
                 if m['warning'] and t>=m['warning']:
                     m['warning']=0
                     for q in possible:
-                        if distance(q,m)<155:damage(q,150)
+                        if distance(q,m)<155:damage(q,150 if m['realm']==1 else 450)
                 if not possible:continue
                 p=min(possible,key=lambda p:distance(p,m));d=distance(p,m)
                 if d>360 or math.hypot(m['x']-m['home_x'],m['y']-m['home_y'])>400:
                     dx=m['home_x']-m['x'];dy=m['home_y']-m['y'];dist=math.hypot(dx,dy)
                     if dist>5:m['x']+=dx/dist*m['speed']*dt;m['y']+=dy/dist*m['speed']*dt
                     continue
-                if m['kind']=='boss' and d<190 and t>=m['pulse']:
+                if m['kind'] in ('boss','abyss') and d<190 and t>=m['pulse']:
                     m['pulse']=t+5;m['warning']=t+1.4
                 if d>30 and not m['warning']:
                     m['x']+= (p['x']-m['x'])/d*m['speed']*dt;m['y']+=(p['y']-m['y'])/d*m['speed']*dt
@@ -282,12 +340,13 @@ def tick():
 
 def snapshot(p):
     t=time.monotonic()
-    q=QUESTS[p['quest']] if p['quest']<len(QUESTS) else None
-    story=dict(description=STORY_TEXT[p['quest']] if q else '마왕의 저주가 풀렸습니다. 난리 대륙에 평화가 돌아왔어요!',stage=p['quest']+1,title=q[0] if q else '스토리 완결 · 난리 대륙의 영웅',target=q[1] if q else '',goal=q[3] if q else 0,count=p['quest_kills'],zone=q[6] if q else '',target_region=q[2] if q else '',total=len(QUESTS),gold=q[5] if q else 0,completed=q is None)
+    regions,quests,stories,key,kills=realm_config(p);q=quests[p[key]] if p[key]<len(quests) else None
+    story=dict(description=stories[p[key]] if q else ('수도의 차원 포탈에서 월드 2로 진입하세요.' if p['realm']==1 else '혼돈을 이겼습니다! 숨겨진 마지막 직업에 도전하세요.'),stage=p[key]+1,title=q[0] if q else f"월드 {p['realm']} 스토리 완결",target=q[1] if q else '',goal=q[3] if q else 0,count=p[kills],zone=q[6] if q else '',target_region=q[2] if q else '',total=len(quests),gold=q[5] if q else 0,completed=q is None)
+    jobs=[{'id':j,'name':JOBS[j][0],'description':JOBS[j][1],'unlocked':job_unlocked(p,j),'hidden':j in HIDDEN_JOBS,'clue':HIDDEN_JOBS[j][0] if j in HIDDEN_JOBS else ''} for j in [*BASIC_JOBS,*HIDDEN_JOBS]]
     guild=MEMBERS.get(p['name'])
     counts=defaultdict(int)
     for g in MEMBERS.values():counts[g]+=1
-    return dict(me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},world={'width':W,'height':H,'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p['quest']>=i-1} for i,r in enumerate(REGIONS)]},story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level')}|{'swing':a['hit']>t,'admin':admin(a)} for a in active(t)],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],chat=CHAT,online=len(active(t)))
+    return dict(me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'effective_atk':int(p['atk']*job_config(p)[2]),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},world={'width':W,'height':H,'realm':p['realm'],'name':'난리 대륙' if p['realm']==1 else '각성의 이계','portal':{'x':3200,'y':1850,'enabled':portal_ready(p),'near':portal_at(p),'destination':2 if p['realm']==1 else 1},'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]} for a in active(t) if a['realm']==p['realm']],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -428,11 +487,23 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     p['x'],p['y']=3200,2000;p['dx']=p['dy']=0;p['move']=0;p['return_cd']=t+30;say(p,'평화의 마을로 귀환했습니다.');save(p)
             elif act=='travel':
-                r=next((r for r in REGIONS if r[0]==d.get('region')),None);t=time.monotonic()
+                regions,_,_,key,_=realm_config(p);r=next((r for r in regions if r[0]==d.get('region')),None);t=time.monotonic()
                 if not r:return self.errorj(400,'존재하지 않는 지역입니다.')
-                if not admin(p) and p['quest']<REGIONS.index(r)-1:return self.errorj(403,'스토리를 진행하면 열리는 지역입니다.')
+                if not admin(p) and p[key]<regions.index(r)-1:return self.errorj(403,'스토리를 진행하면 열리는 지역입니다.')
                 if t<p['travel_cd']:return self.errorj(429,'이동 대기 중입니다. 잠시 후 다시 시도하세요.')
                 p['x'],p['y']=r[2],r[3];p['dx']=p['dy']=0;p['move']=0;p['travel_cd']=t+5;say(p,r[1]+'에 도착했습니다!');save(p)
+            elif act=='portal':
+                if not portal_ready(p):return self.errorj(403,'월드 1의 모든 스토리를 완료해야 포탈이 열립니다.')
+                if not portal_at(p):return self.errorj(400,'수도의 차원 포탈 가까이 이동하세요.')
+                p['realm']=2 if p['realm']==1 else 1
+                if p['realm']==2:p['realm2_unlocked']=True
+                p['x'],p['y']=3200,2000;p['dx']=p['dy']=0;p['move']=0;p['travel_cd']=0;p['return_cd']=0
+                say(p,'월드 2 · 각성의 이계에 오신 것을 환영합니다! 왕도에서 전직하세요.' if p['realm']==2 else '월드 1로 돌아왔습니다.');save(p)
+            elif act=='job':
+                j=d.get('job')
+                if p['realm']!=2 or not in_town(p):return self.errorj(403,'월드 2 왕도에서 전직할 수 있습니다.')
+                if not isinstance(j,str) or not job_unlocked(p,j):return self.errorj(403,'아직 해금하지 못한 직업입니다.')
+                p['job']=j;p['magic']=0;say(p,JOBS[j][0]+' 전직 완료!');save(p)
             elif act in ('guild_create','guild_join','guild_leave'):guild_action(p,act,d.get('name',''))
             elif act in ('sword','armor','potion'):
                 cost=15 if act=='potion' else (30+20*p['weapon'] if act=='sword' else 35+20*p['armor'])
@@ -448,7 +519,7 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(body,str) and body.strip() and t-p['chat']>=1:
                     p['chat']=t;addchat(p['name'],body.strip()[:160])
             else:return self.errorj(400,'알 수 없는 행동')
-            self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)} if act in ('sword','armor','potion','guild_create','guild_join','guild_leave','return_town','travel') else {'ok':True,'msg':p['msg']})
+            self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)} if act in ('sword','armor','potion','guild_create','guild_join','guild_leave','return_town','travel','portal','job') else {'ok':True,'msg':p['msg']})
     def log_message(self,fmt,*args):
         if not self.path.startswith(('/api/','/auth/google')):super().log_message(fmt,*args)
 

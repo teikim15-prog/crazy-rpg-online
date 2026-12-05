@@ -31,3 +31,9 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - World grows from 1,600 × 1,000 to 6,400 × 4,000 (16× area), with 11 named regions and 136 enemies; ten main story chapters, up to the 12,500 HP final boss.
 - The minimap and atlas support chapter-unlocked waypoints. 3D terrain is chunked with a bounded GPU buffer cache; 2D draws only the visible viewport.
 - Remote shop works outside the capital. Purchases and guild actions return fresh state and inline feedback, and public guilds have direct join buttons. Existing profiles migrate once to the new capital (80 G expansion supplies); existing levels, equipment, guild memberships, story progress and completed stories are preserved.
+
+### v0.6: Beyond the Portal
+- World 1 remains intact. Complete all ten chapters to activate the capital portal at (3200,1850). Enter it from nearby to reach World 2; return through the same portal.
+- One account and database preserve level, XP, stats, currency, gear, potions, kills, guilds and both independent story progress counters. Multiplayer movement/combat and regional snapshots are separated by world.
+- World 2 features another 11 regions, 136 independently spawned enemies, ten chapters and a 90,000 HP final boss.
+- Choose one of six basic classes at the World 2 capital; unlock five hidden classes through achievements. Class selection changes attack multiplier/range, skill, cooldown, damage resistance, and/or healing. Free switching among unlocked jobs in the capital does not mutate base stats.
