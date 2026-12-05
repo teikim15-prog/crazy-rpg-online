@@ -37,3 +37,8 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - One account and database preserve level, XP, stats, currency, gear, potions, kills, guilds and both independent story progress counters. Multiplayer movement/combat and regional snapshots are separated by world.
 - World 2 features another 11 regions, 136 independently spawned enemies, ten chapters and a 90,000 HP final boss.
 - Choose one of six basic classes at the World 2 capital; unlock five hidden classes through achievements. Class selection changes attack multiplier/range, skill, cooldown, damage resistance, and/or healing. Free switching among unlocked jobs in the capital does not mutate base stats.
+
+### v0.7: Impact & Sound
+- Server-confirmed, bounded combat events with per-world/proximity filtering and client deduplication.
+- Class-colored attack/skill animations, impact particles, actual floating damage and healing numbers, boss warning/blast, level-up, quest clear, travel and purchase feedback in both 3D and 2D.
+- Original Web Audio synthesized sound effects, footstep sounds and ambient background music, with master mute, volume and independent music toggle. Audio starts after a browser click/key gesture; visuals remain usable if Web Audio is unavailable.

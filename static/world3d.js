@@ -107,6 +107,7 @@ window.CrazyWorld3D = (() => {
       buffers(dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,frameBuffer.subarray(0,vertexOffset),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,vertexOffset/9);
       ctx.clearRect(0,0,overlay.width,overlay.height);
       for(let [pos,e,own] of labels)label(pos,e,own);
+      window.CrazyFX?.draw(ctx,(x,y,h=0)=>project([x/20,h/20,y/20],vp),t,q==='low');
       // World names and actionable shop/guild labels.
       buildingHits=[];const nav=[[155,95,'상점','shop'],[165.5,95,'길드','guild'],[160,92.5,portal?.enabled?'월드 '+portal.destination+' 포탈':'잠긴 포탈','portal'],...state.world.regions.map(r=>[r.x/20,r.y/20,r.name,null])];for(let [x,z,name,hit] of nav){if(Math.hypot(x-camX,z-camZ)>40)continue;let p=project([x,4,z],vp);if(p){ctx.textAlign='center';ctx.font='700 14px system-ui';ctx.fillStyle='#e9d7a1';ctx.strokeStyle='#182622';ctx.lineWidth=3;ctx.strokeText(name,...p);ctx.fillText(name,...p);if(hit)buildingHits.push({x:p[0],y:p[1],hit});}}
       return true;
