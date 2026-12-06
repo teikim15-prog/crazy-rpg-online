@@ -94,3 +94,9 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - Searchable in-game manual, accessible before login and during gameplay.
 - Ten sections with controls, progression, class unlocks, skills, gear, NPCs, PvP, social features and troubleshooting.
 - Live character-state checklist for World 2 capital access and safe navigation to map, return-to-town and job menu. No changes to progression requirements.
+
+## v0.20 — Realm visual renewal
+- World 1: natural green terrain, timber houses, and medieval scenery.
+- World 2: twilight hues, arcane crystal clusters, gothic towers, and rune-marked boss grounds.
+- World 3: pale celestial terrain, floating crystals, ivory and gold temples, and luminous boss grounds.
+- Realm-specific fog, roads, landmarks and monster colors/silhouettes, with distinct 2D fallback scenery. Static realm geometry is cached; gameplay, movement, unlocks and saved character data remain unchanged.
