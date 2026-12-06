@@ -9,8 +9,8 @@ $('googleLogin').onclick=()=>{location.assign('/auth/google');};
 api('auth-config').then(cfg=>{$('googleLogin').disabled=!cfg.google;$('googleStatus').textContent=cfg.google?'Google 계정으로 안전하게 입장하세요.':'Google 로그인은 관리자 설정 후 이용할 수 있습니다.';}).catch(()=>{$('googleStatus').textContent='Google 로그인 설정을 확인할 수 없습니다.';});
 $('loginTab').onclick=()=>mode(false);$('signupTab').onclick=()=>mode(true);
 $('authForm').onsubmit=async e=>{e.preventDefault();if(authBusy)return;if(signup&&$('password').value!==$('confirm').value){$('authError').textContent='비밀번호가 일치하지 않습니다.';return;}authBusy=true;$('authSubmit').disabled=true;try{enter(await api(signup?'signup':'login',{name:$('name').value.trim(),password:$('password').value}));$('password').value='';$('confirm').value='';}catch(e){$('authError').textContent=e.message;}finally{authBusy=false;$('authSubmit').disabled=false;}};
-function enter(s){skillSignature='';$('skillPanel').hidden=true;$('skillFeedback').textContent='';resetUpdates();jobSignature='';worldTravelSignature='';$('leaderboardPanel').hidden=true;rankData=null;rankSession++;for(const id of ['rankRows','rankOwn','rankAdmins','rankStatus'])$(id).replaceChildren();npcSig='';npcSelected='';$('npcPanel').hidden=true;socialSignature=arenaSignature='';dmTarget='';dmSignature='';$('dmPanel').hidden=true;lastArenaId='';arenaWasActive=false;$('friendPanel').hidden=true;$('arenaPanel').hidden=true;FX?.reset();state=s;$('gearPanel').hidden=true;gearCatalog=null;gearCatalogKey='';$('jobPanel').hidden=true;$('atlasPanel').hidden=true;$('auth').hidden=true;$('game').hidden=false;$('logout').hidden=false;lastChat=0;$('messages').replaceChildren();for(const id of ['shopFeedback','guildFeedback','travelFeedback','worldTravelFeedback','portalFeedback','jobFeedback','gearFeedback'])$(id).textContent='';render();$('map').focus();}
-function leave(){rankSession++;rankData=null;$('leaderboardPanel').hidden=true;FX?.reset();state=null;keys.clear();touch.clear();$('auth').hidden=false;$('game').hidden=true;$('logout').hidden=true;$('online').textContent='WORLD ONLINE';}
+function enter(s){if($('guideDialog').open)$('guideDialog').close();skillSignature='';$('skillPanel').hidden=true;$('skillFeedback').textContent='';resetUpdates();jobSignature='';worldTravelSignature='';$('leaderboardPanel').hidden=true;rankData=null;rankSession++;for(const id of ['rankRows','rankOwn','rankAdmins','rankStatus'])$(id).replaceChildren();npcSig='';npcSelected='';$('npcPanel').hidden=true;socialSignature=arenaSignature='';dmTarget='';dmSignature='';$('dmPanel').hidden=true;lastArenaId='';arenaWasActive=false;$('friendPanel').hidden=true;$('arenaPanel').hidden=true;FX?.reset();state=s;$('gearPanel').hidden=true;gearCatalog=null;gearCatalogKey='';$('jobPanel').hidden=true;$('atlasPanel').hidden=true;$('auth').hidden=true;$('game').hidden=false;$('logout').hidden=false;lastChat=0;$('messages').replaceChildren();for(const id of ['shopFeedback','guildFeedback','travelFeedback','worldTravelFeedback','portalFeedback','jobFeedback','gearFeedback'])$(id).textContent='';render();$('map').focus();}
+function leave(){if($('guideDialog').open)$('guideDialog').close();rankSession++;rankData=null;$('leaderboardPanel').hidden=true;FX?.reset();state=null;keys.clear();touch.clear();$('auth').hidden=false;$('game').hidden=true;$('logout').hidden=true;$('online').textContent='WORLD ONLINE';}
 $('logout').onclick=async()=>{try{await api('logout',{});leave();}catch(e){$('notice').textContent=e.message;}};
 const FX=window.CrazyFX;let soundOn=true,musicOn=true;
 function unlockAudio(){FX?.unlock();if(soundOn&&FX?.status()==='running')$('soundStatus').textContent=musicOn?'효과음 + 배경음 활성화':'효과음 활성화';}
@@ -21,15 +21,52 @@ $('musicBtn').onclick=()=>{musicOn=!musicOn;FX?.setMusic(musicOn);$('musicBtn').
 $('volume').oninput=()=>FX?.setVolume(Number($('volume').value)/100);
 const pending=new Set();
 async function action(action,extra={},feedback=null){if(!state)return;const group=feedback||action;if(pending.has(group))return;pending.add(group);if(feedback)$(feedback).textContent='처리 중…';try{const result=await api('action',{action,...extra});if(!state)return;if(result.state){state=result.state;render();}else FX?.ingest(result.effects,state.me,state.world);if(result.msg){$('notice').textContent=result.msg;if(feedback)$(feedback).textContent=result.msg;}return result;}catch(e){if(e.status===401)leave();else{$('notice').textContent=e.message;if(feedback)$(feedback).textContent=e.message;}}finally{pending.delete(group);}}
-function movement(){if(document.hidden)return {x:0,y:0};let has=(...k)=>k.some(v=>keys.has(v)||touch.has(v));return {x:Number(has('d','arrowright','right'))-Number(has('a','arrowleft','left')),y:Number(has('s','arrowdown','down'))-Number(has('w','arrowup','up'))};}
+function movement(){if(document.hidden||$('guideDialog').open)return {x:0,y:0};let has=(...k)=>k.some(v=>keys.has(v)||touch.has(v));return {x:Number(has('d','arrowright','right'))-Number(has('a','arrowleft','left')),y:Number(has('s','arrowdown','down'))-Number(has('w','arrowup','up'))};}
 let latency=0;
 async function syncLoop(){let delay=300;if(state&&!polling){polling=true;const prev=state,m=movement(),start=performance.now();try{const next=await api('sync',m);if(state===prev){latency=Math.round(performance.now()-start);state=next;render();}delay=(m.x||m.y)?95:180;}catch(e){if(e.status===401)leave();else $('notice').textContent='서버 연결 중...';delay=700;}finally{polling=false;}}setTimeout(syncLoop,document.hidden?600:delay);}
 syncLoop();
 setInterval(()=>{if(keys.has(' ')||touch.has('attack'))action('attack');},240);
-window.addEventListener('keydown',e=>{if(!state||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||(document.activeElement.tagName==='BUTTON'&&e.key===' '))return;let k=e.key.toLowerCase();if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' ','q','e','1','2','3'].includes(k))return;e.preventDefault();keys.add(k);if(!e.repeat){if(k==='q')action('magic');if(['1','2','3'].includes(k))castSkill(Number(k));if(k==='e')action('heal');if(k===' ')action('attack');}});
+window.addEventListener('keydown',e=>{if($('guideDialog').open||!state||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||(document.activeElement.tagName==='BUTTON'&&e.key===' '))return;let k=e.key.toLowerCase();if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' ','q','e','1','2','3'].includes(k))return;e.preventDefault();keys.add(k);if(!e.repeat){if(k==='q')action('magic');if(['1','2','3'].includes(k))castSkill(Number(k));if(k==='e')action('heal');if(k===' ')action('attack');}});
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();touch.clear();});
 function hold(b,k){b.onpointerdown=e=>{e.preventDefault();touch.add(k);b.setPointerCapture(e.pointerId);if(k==='attack')action('attack');};for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>touch.delete(k));}
 document.querySelectorAll('[data-move]').forEach(b=>hold(b,b.dataset.move));hold($('attack'),'attack');$('magic').onclick=()=>{action('magic');$('map').focus();};$('heal').onclick=()=>{action('heal');$('map').focus();};document.querySelectorAll('[data-shop]').forEach(b=>b.onclick=()=>{action(b.dataset.shop,{},'shopFeedback');});
+// In-game handbook: searchable static guidance plus authoritative live status.
+const guide=$('guideDialog');let guideCategory='all',guideSignature='';
+const guideEntries=[...document.querySelectorAll('.guide-entry')],guideNav=[...document.querySelectorAll('[data-guide-category]')];
+function filterGuide(){
+ const words=$('guideSearch').value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);let count=0;
+ for(const entry of guideEntries){const visible=(guideCategory==='all'||entry.dataset.category===guideCategory||(guideCategory==='help'&&entry.querySelector('.guide-tip')))&&words.every(w=>entry.textContent.toLocaleLowerCase().includes(w));entry.hidden=!visible;if(visible){count++;if(words.length||guideCategory!=='all')entry.open=true;}}
+ $('guideCount').textContent=count+'개 항목';$('guideEmpty').hidden=count>0;
+}
+function renderGuideLive(){
+ const live=$('guideLive');live.hidden=!state;if(!state)return;
+ const m=state.me,match=!!state.arena?.match,story=state.story;
+ const signature=JSON.stringify([m.realm,m.town,m.zone,m.job,m.level,m.admin,match,Math.ceil(m.return_cd),story?.stage,story?.completed]);
+ if(signature===guideSignature)return;guideSignature=signature;
+ $('guideCurrent').textContent='월드 '+m.realm+' · '+m.zone+' · '+m.job_name+' · Lv.'+(m.admin?'∞':m.level);
+ const checks=[
+  [m.realm===2,m.realm===2?'월드 2 입장 완료':'전직은 월드 2에서만 가능 — 대륙 지도에서 월드 2 입장 조건 확인'],
+  [m.realm===2&&m.town,m.realm===2&&m.town?'각성의 왕도 위치 OK':'월드 2 중앙 왕도 (3200, 2000)로 이동'],
+  [!match,match?'결투 중 — 전직·이동·장비 변경 불가':'결투 중 아님'],
+  [m.job!=='novice',m.job==='novice'?'초보 모험가 — 월드 2 기본 직업 전직 필요':'현재 직업: '+m.job_name],
+ ];
+ const ul=$('guideChecks');ul.replaceChildren(...checks.map(([ok,msg])=>{const li=document.createElement('li');li.textContent=(ok?'✓ ':'⚠ ')+msg;li.className=ok?'guide-ok':'guide-warn';return li;}));
+ $('guideAtlas').disabled=match;$('guideReturn').disabled=match||m.return_cd>0;$('guideJobs').disabled=match||m.realm!==2;
+ $('guideReturn').textContent=m.return_cd>0?'🏠 귀환 '+Math.ceil(m.return_cd)+'초':'🏠 마을 귀환';
+}
+function openGuide(){
+ keys.clear();touch.clear();guideSignature='';guideCategory='all';$('guideSearch').value='';
+ guideNav.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.guideCategory==='all')));
+ guideEntries.forEach((e,i)=>e.open=i===0);filterGuide();renderGuideLive();
+ if(!guide.open)guide.showModal();$('guideSearch').focus();
+}
+$('openGuide').onclick=openGuide;$('openGameGuide').onclick=openGuide;$('closeGuide').onclick=()=>guide.close();
+guide.addEventListener('close',()=>{keys.clear();touch.clear();});
+$('guideSearch').oninput=filterGuide;
+guideNav.forEach(b=>b.onclick=()=>{guideCategory=b.dataset.guideCategory;guideNav.forEach(n=>n.setAttribute('aria-pressed',String(n===b)));filterGuide();});
+$('guideAtlas').onclick=()=>{guide.close();$('openAtlas').click();};
+$('guideReturn').onclick=()=>{guide.close();$('townReturn').click();};
+$('guideJobs').onclick=()=>{guide.close();$('openJobs').click();};
 let skillSignature='';
 const skillButtons=[...document.querySelectorAll('[data-skill]')];
 function castSkill(slot){const b=skillButtons[slot-1];if(state?.skills&&b&&!b.disabled)action('skill_use',{slot});}
@@ -266,7 +303,7 @@ if(story){$('storyTitle').textContent=story.title+' ('+Math.min(story.stage,stor
 $('bossWarning').textContent=mobs.some(m=>m.warning&&Math.hypot(m.x-me.x,m.y-me.y)<240)?'⚠ 최종 보스 광역 공격! 붉은 원 밖으로 피하세요!':'';
 if(guild){$('guildStatus').textContent=guild.name?guild.name+' · '+guild.members.length+'/20명':'가입한 길드 없음 · 무료 창설 가능';$('guildRoster').textContent=guild.name?guild.members.map(n=>(n===guild.owner?'👑 ':'')+n).join(' · '):'';$('guildJoin').hidden=!!guild.name;$('guildLeave').hidden=!guild.name;const signature=JSON.stringify([guild.list,guild.name]);if($('guildList').dataset.signature!==signature){$('guildList').dataset.signature=signature;$('guildList').replaceChildren();if(!guild.list.length)$('guildList').textContent='공개 길드가 아직 없습니다. 첫 길드를 만들어 보세요!';for(const g of guild.list){const b=document.createElement('button');b.type='button';b.textContent=g.name+' · '+g.count+'/20명'+(!guild.name?' · 가입':'');b.disabled=!!guild.name||g.count>=20;b.onclick=()=>action('guild_join',{name:g.name},'guildFeedback');$('guildList').append(b);}}}
 
-$('magic').textContent=me.magic>0?'⚡ '+me.magic.toFixed(1)+'초':'⚡ '+me.skill_name+' [Q]';$('notice').textContent=me.msg;$('zone').textContent=(me.town?'🛡 ':'⚔ ')+me.zone;$('coords').textContent=Math.round(me.x)+' / '+Math.round(me.y);renderAtlas();$('players').replaceChildren(...players.map(p=>{let el=document.createElement('div');el.textContent='● '+p.name+(p.admin?' · ADMIN Lv.∞':' · Lv.'+p.level+' · '+p.job_name);return el;}));for(const m of chat){if(m.id<=lastChat)continue;const row=document.createElement('div'),n=document.createElement('strong');n.textContent=m.name+': ';row.append(n,document.createTextNode(m.body));$('messages').append(row);lastChat=m.id;$('messages').scrollTop=$('messages').scrollHeight;}while($('messages').children.length>60)$('messages').firstChild.remove();renderSocial();renderNPC();renderUpdates();renderSkills();}
+$('magic').textContent=me.magic>0?'⚡ '+me.magic.toFixed(1)+'초':'⚡ '+me.skill_name+' [Q]';$('notice').textContent=me.msg;$('zone').textContent=(me.town?'🛡 ':'⚔ ')+me.zone;$('coords').textContent=Math.round(me.x)+' / '+Math.round(me.y);renderAtlas();$('players').replaceChildren(...players.map(p=>{let el=document.createElement('div');el.textContent='● '+p.name+(p.admin?' · ADMIN Lv.∞':' · Lv.'+p.level+' · '+p.job_name);return el;}));for(const m of chat){if(m.id<=lastChat)continue;const row=document.createElement('div'),n=document.createElement('strong');n.textContent=m.name+': ';row.append(n,document.createTextNode(m.body));$('messages').append(row);lastChat=m.id;$('messages').scrollTop=$('messages').scrollHeight;}while($('messages').children.length>60)$('messages').firstChild.remove();renderSocial();renderNPC();renderUpdates();renderSkills();if($('guideDialog').open)renderGuideLive();}
 const inviteUrl='https://crazy-rpg-online-aexa.onrender.com/';
 const inviteText='⚔ 난리 RPG (Crazy RPG) — 세상이 난리 났다!\n3개 월드, 히든 직업, 보스 사냥, 장비 강화, 길드, 실시간 PvP! 설치 없이 친구들과 모험을 시작하자!';
 async function shareInvite(feedback){

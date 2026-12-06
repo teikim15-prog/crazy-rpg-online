@@ -89,3 +89,8 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - 50 learnable class skills, including double/triple arrows, multi-hit attacks, healing and area attacks; 3 equip slots (1–3), independent cooldowns, original Q skill retained.
 - Top hidden ranker skill: 권능 말소, unlocked at 100 PvP wins. 8 seconds of lower-skill suppression and at least 35% max HP damage in ordinary duels; administrators are immune, equivalent ranker skills remain usable, divine challenge AoE and actual KO requirements remain intact.
 - Learned skills and slots are persisted, with job compatibility enforced by the server in both field and arena.
+
+## v0.19 — Player handbook
+- Searchable in-game manual, accessible before login and during gameplay.
+- Ten sections with controls, progression, class unlocks, skills, gear, NPCs, PvP, social features and troubleshooting.
+- Live character-state checklist for World 2 capital access and safe navigation to map, return-to-town and job menu. No changes to progression requirements.
