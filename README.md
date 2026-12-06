@@ -100,3 +100,7 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - World 2: twilight hues, arcane crystal clusters, gothic towers, and rune-marked boss grounds.
 - World 3: pale celestial terrain, floating crystals, ivory and gold temples, and luminous boss grounds.
 - Realm-specific fog, roads, landmarks and monster colors/silhouettes, with distinct 2D fallback scenery. Static realm geometry is cached; gameplay, movement, unlocks and saved character data remain unchanged.
+
+## v0.21 — Regional biomes
+- All 20 named hunting regions across Worlds 2 and 3 have independent palettes, terrain patterns, scenery geometry, and atmospheric colors. Capitals retain their distinct architecture.
+- Cached static terrain; scene sky and fog interpolate at regional boundaries. Canvas fallback uses the same palettes and distinct silhouettes. No gameplay, coordinates, collisions, unlocks, or character data changes.

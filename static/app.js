@@ -350,14 +350,44 @@ function drawRealmTerrain(world,ox,oy){
  const realm=world.realm||1,th=realm===2?{bg:'#262746',road:'#514968',floor:'#423b62',tile:'#585079',accent:'#c495ff',building:'#302745',roof:'#7853a5'}:realm===3?{bg:'#8bafb0',road:'#e7dcb9',floor:'#c7d7d2',tile:'#e9e7d3',accent:'#ffe7a0',building:'#d9ded5',roof:'#bf994e'}:{bg:'#2e4c3b',road:'#a59376',floor:'#74896c',tile:'#8a997e',accent:'#dbb47c',building:'#996e44',roof:'#dbb47c'};
  const ring=(x,y,r,co,w=3)=>{ctx.beginPath();ctx.ellipse(x,y,r,r*.63,0,0,Math.PI*2);ctx.strokeStyle=co;ctx.lineWidth=w;ctx.stroke();};
  const gem=(x,y,h,co)=>{ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x+h*.23,y-h*.55);ctx.lineTo(x+h*.15,y);ctx.lineTo(x-h*.15,y);ctx.lineTo(x-h*.23,y-h*.55);ctx.closePath();ctx.fillStyle=co;ctx.fill();ctx.strokeStyle='#ffffff55';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x,y);ctx.stroke();};
+ const biomes=realm!==1?window.CrazyWorld3D?.BIOMES||{}:{},at=(x,y)=>world.regions.find(r=>x>=r.bounds[0]&&x<=r.bounds[1]&&y>=r.bounds[2]&&y<=r.bounds[3]);
+ const oval=(x,y,rx,ry,co)=>{ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=co;ctx.fill();};
+ const line=(x,y,dx,dy,c,w=3)=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke();};
+ const pylon=(x,y,b,h=50)=>{rect(x-15,y-3,30,7,b.light);rect(x-10,y-h,20,h,b.obj);rect(x-15,y-h,30,7,b.accent);};
+ const decor=(x,y,b,n)=>{
+   const a=b.accent,c=b.obj,l=b.light;
+   switch(b.form){
+   case 'starwood':rect(x-5,y-42,10,44,c);oval(x,y-46,29,23,l);for(let k=0;k<4;k++)oval(x-19+k*13,y-44-(k%2)*13,3,3,a);break;
+   case 'ruins':pylon(x,y,b,39);rect(x+12,y-20,24,19,c);rect(x+18,y-9,30,9,l);break;
+   case 'meadow':for(let k=0;k<6;k++)line(x-22+k*8,y,k%2?3:-4,-12-k%3*5,k%3?a:c,3);break;
+   case 'fortress':rect(x-24,y-48,48,48,c);for(let k=0;k<3;k++)rect(x-24+k*18,y-57,12,12,l);rect(x-5,y-33,10,18,a);break;
+   case 'ravine':oval(x,y-18,18,34,c);oval(x+16,y-12,12,21,l);break;
+   case 'dunes':oval(x,y,39,16,l);if(n%3===0){ctx.beginPath();ctx.moveTo(x,y-58);ctx.lineTo(x+23,y);ctx.lineTo(x-23,y);ctx.fillStyle=c;ctx.fill();}break;
+   case 'ice':oval(x,y,32,15,a);gem(x,y,67,b.obj);gem(x+19,y,38,a);break;
+   case 'lava':oval(x,y,34,17,a);oval(x,y,19,10,'#ffcc58');rect(x-16,y-37,32,37,c);oval(x,y-37,16,7,a);break;
+   case 'dragon':oval(x,y,30,18,c);for(let k=0;k<3;k++)gem(x-19+k*19,y-7,39+k*6,a);break;
+   case 'chaos':ring(x,y,34,a);pylon(x,y,b,40);gem(x,y-40,30,a);break;
+   case 'nebula':rect(x-4,y-27,8,27,c);oval(x,y-32,32,10,l);oval(x,y-47,18,13,a);for(let k=0;k<3;k++)oval(x-24+k*24,y-60-k%2*9,3,3,a);break;
+   case 'geode':oval(x,y,31,17,l);for(let k=0;k<4;k++)gem(x-24+k*16,y,29+k*10,k%2?a:c);break;
+   case 'storm':pylon(x,y,b,50);oval(x,y-54,8,8,a);ring(x,y,27,a);line(x-27,y,11,-12,a);break;
+   case 'temple':pylon(x-16,y,b,54);pylon(x+16,y,b,54);rect(x-32,y-61,64,11,a);break;
+   case 'void':oval(x,y,34,20,'#10101a');ring(x,y,29,a);rect(x-16,y-48,32,32,c);rect(x-16,y-30,32,4,a);break;
+   case 'meteor':oval(x,y,36,22,c);ring(x,y,29,l,4);oval(x,y-15,20,19,c);line(x-12,y-26,22,23,a,4);break;
+   case 'clock':oval(x,y,28,18,l);ring(x,y,27,a);for(let k=0;k<8;k++){let ang=k*Math.PI/4;oval(x+Math.cos(ang)*22,y+Math.sin(ang)*14,2,2,a);}line(x,y,5,-13,c);line(x,y,16,2,c);break;
+   case 'eclipse':pylon(x,y,b,35);oval(x,y-51,16,16,a);oval(x,y-51,12,12,'#141523');break;
+   case 'sky':oval(x-16,y-12,20,12,c);oval(x+14,y-15,24,13,c);gem(x,y-30,40,a);break;
+   case 'oblivion':ring(x,y,31,a);for(let k=0;k<3;k++){rect(x-24+k*19,y-42-k*9,12,37,c);rect(x-24+k*19,y-42-k*9,12,4,a);}break;
+   }
+ };
  rect(ox,oy,W,H,th.bg);
- for(const r of world.regions){const [x1,x2,y1,y2]=r.bounds;if(x2<ox||x1>ox+W||y2<oy||y1>oy+H)continue;rect(x1,y1,x2-x1,y2-y1,r.color);if(realm!==1)rect(x1,y1,x2-x1,y2-y1,realm===2?'#26274670':'#b9dcd071');label(r.name,r.x,r.y-65,'#fff1ca',16);}
- for(let y=Math.floor(oy/40)*40;y<oy+H;y+=40)for(let x=Math.floor(ox/40)*40;x<ox+W;x+=40){if((x/40+y/40)%2===0)rect(x,y,40,40,'#0000000c');let n=(x*17+y*13)%97;if(n<8&&!(x>2850&&x<3550&&y>1650&&y<2350)&&Math.abs(x-3200)>50&&Math.abs(y-2000)>50&&Math.hypot(x-5900,y-650)>260){if(realm===1)tree(x,y);else if(realm===2){gem(x,y,48+n*3,'#9269d1');gem(x+18,y+6,27,'#c49afb');}else{ring(x,y,20,'#f5e3a8');if(n%3===0){rect(x-11,y-43,22,43,'#e9e8d8');rect(x-15,y-47,30,6,'#c7a35f');}gem(x,y-8,38+n*2,'#a9ecf0');}}}
+ for(const r of world.regions){const [x1,x2,y1,y2]=r.bounds;if(x2<ox||x1>ox+W||y2<oy||y1>oy+H)continue;const b=biomes[r.id];rect(x1,y1,x2-x1,y2-y1,b?.ground||r.color);label(r.name,r.x,r.y-65,'#fff1ca',16);}
+ for(let y=Math.floor(oy/40)*40;y<oy+H;y+=40)for(let x=Math.floor(ox/40)*40;x<ox+W;x+=40){const b=biomes[at(x+20,y+20)?.id];let n=(x*17+y*13)%97;if((x/40+y/40)%2===0)rect(x,y,40,40,'#0000000c');if(b&&n%4===0){if(['lava','eclipse','ice','void','chaos','storm'].includes(b.form))line(x,y+9,38,20,b.accent,2);else if(['dunes','meadow','ruins','fortress','temple','clock','meteor'].includes(b.form))rect(x+5,y+16,31,2,b.light);else oval(x+12,y+15,3,3,b.light);}if(n<8&&!(x>2850&&x<3550&&y>1650&&y<2350)&&Math.abs(x-3200)>50&&Math.abs(y-2000)>50&&Math.hypot(x-5900,y-650)>260){if(b)decor(x,y,b,n);else if(realm===1)tree(x,y);else if(realm===2){gem(x,y,48+n*3,'#9269d1');gem(x+18,y+6,27,'#c49afb');}else{ring(x,y,20,'#f5e3a8');if(n%3===0){rect(x-11,y-43,22,43,'#e9e8d8');rect(x-15,y-47,30,6,'#c7a35f');}gem(x,y-8,38+n*2,'#a9ecf0');}}}
+ for(const r of world.regions){const b=biomes[r.id],x=r.x+140,y=r.y-100;if(b&&!['abyss','oblivion'].includes(r.id)&&x>ox-100&&x<ox+W+100&&y>oy-100&&y<oy+H+100){oval(x,y,55,32,b.light);decor(x,y,b,0);}}
  rect(2900,1700,600,600,th.floor);rect(2920,1720,560,560,th.tile);rect(3180,0,40,world.height,th.road);rect(0,1980,world.width,40,th.road);
  if(realm!==1){for(const r of [80,140,270])ring(3200,2000,r,th.accent,4);gem(3200,2000,85,realm===3?'#b6faff':th.accent);}
  for(const [x,name] of [[3070,'상점'],[3280,'길드']]){rect(x,1880,60,42,th.building);if(realm===1)rect(x-5,1870,70,13,th.roof);else{rect(x-5,1855,70,25,th.roof);gem(x+30,1855,35,th.accent);if(realm===3){rect(x+3,1880,7,42,th.accent);rect(x+50,1880,7,42,th.accent);}}label(name,x+30,1905);}
  rect(5710,490,380,320,realm===1?'#48374b':realm===2?'#31213e':'#6c608b');
- if(realm!==1){for(const r of [75,115,170])ring(5900,650,r,th.accent,4);for(let a=0;a<Math.PI*2;a+=Math.PI/4)gem(5900+170*Math.cos(a),650+140*Math.sin(a),55,th.accent);}
+ if(realm!==1){const b=biomes[realm===2?'abyss':'oblivion'];const a=b?.accent||th.accent;for(const r of [75,115,170])ring(5900,650,r,a,4);for(let k=0;k<8;k++){let ang=k*Math.PI/4,x=5900+170*Math.cos(ang),y=650+140*Math.sin(ang);if(realm===3&&b)decor(x,y,b,k);else gem(x,y,55,a);}}
  label(realm===2?'혼돈의 성역':realm===3?'종언의 성역':'최종 보스 성',5900,510,'#ffdfba',18);
 }
 function draw(t){if(state&&!document.hidden){FX?.tick(state.me,movement(),t);frameCount++;if(t-fpsAt>1000){fps=Math.round(frameCount*1000/(t-fpsAt));fpsAt=t;frameCount=0;$('performance').textContent=fps+' FPS · '+latency+' ms';}

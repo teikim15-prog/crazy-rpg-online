@@ -15,6 +15,59 @@ window.CrazyWorld3D = (() => {
     3:{ground:color('#8bafb0'),road:color('#e5dcb7'),fog:color('#a4cbdc'),sky:color('#b6dce9'),light:[-.65,.9,.2],accent:color('#fff1ae'),stone:color('#e0e4dc'),tint:.47}
   };
   const theme=realm=>THEMES[realm]||THEMES[1],mix=(a,b,k)=>a.map((v,i)=>v*(1-k)+b[i]*k);
+  // Independent visual identities for every named adventuring region.
+  // Hex palettes are shared with the Canvas fallback. All terrain remains walkable.
+  const BIOMES={
+    astral:   {ground:'#143a40',light:'#39656b',accent:'#9cebe7',obj:'#325e69',sky:'#29475e',fog:'#345c72',form:'starwood'},
+    ruin:     {ground:'#82705a',light:'#a79477',accent:'#e8d39b',obj:'#b7aa91',sky:'#c3ae91',fog:'#a6927a',form:'ruins'},
+    beast:    {ground:'#657f33',light:'#9db64e',accent:'#f6e681',obj:'#48632d',sky:'#a0bd88',fog:'#829a66',form:'meadow'},
+    knight:   {ground:'#333943',light:'#505763',accent:'#bc4c50',obj:'#292e38',sky:'#49505f',fog:'#555d6b',form:'fortress'},
+    shadow:   {ground:'#282533',light:'#3f374b',accent:'#a68bcb',obj:'#50465e',sky:'#272338',fog:'#3e344f',form:'ravine'},
+    titan:    {ground:'#c89b55',light:'#e9c780',accent:'#ffe1a3',obj:'#a9743f',sky:'#e5c599',fog:'#d4af79',form:'dunes'},
+    frost:    {ground:'#a4d4e6',light:'#e5f6fd',accent:'#73c6f4',obj:'#d2e9fa',sky:'#bedff3',fog:'#c5e2f1',form:'ice'},
+    inferno:  {ground:'#352626',light:'#60312d',accent:'#ff812f',obj:'#482d29',sky:'#6f3428',fog:'#7e4330',form:'lava'},
+    wyrm:     {ground:'#72777b',light:'#9ca6a8',accent:'#dce3c3',obj:'#626c6d',sky:'#a4a8c2',fog:'#8d99b4',form:'dragon'},
+    abyss:    {ground:'#311a36',light:'#59274d',accent:'#f070bd',obj:'#412044',sky:'#3c173d',fog:'#5b356a',form:'chaos'},
+    nebula:   {ground:'#233064',light:'#4d548f',accent:'#e4baff',obj:'#4b69ac',sky:'#29346e',fog:'#665990',form:'nebula'},
+    crystal:  {ground:'#735a9c',light:'#9880ba',accent:'#f4a9ff',obj:'#b4a4ed',sky:'#b1a1d8',fog:'#a68bc2',form:'geode'},
+    storm:    {ground:'#405966',light:'#617f86',accent:'#9bf6ff',obj:'#45545e',sky:'#45677a',fog:'#57778d',form:'storm'},
+    sanctum:  {ground:'#b39b6b',light:'#f0dfae',accent:'#ffe38b',obj:'#f4ead0',sky:'#e9dbb3',fog:'#d9c89a',form:'temple'},
+    void:     {ground:'#171829',light:'#33304d',accent:'#b476ff',obj:'#2e294c',sky:'#211632',fog:'#3e2758',form:'void'},
+    meteor:   {ground:'#725049',light:'#ae7762',accent:'#ffbc79',obj:'#6e4039',sky:'#bf806a',fog:'#a86d58',form:'meteor'},
+    eternal:  {ground:'#527f85',light:'#8ebdbc',accent:'#f7da87',obj:'#d7ece3',sky:'#9dd2cf',fog:'#8cbab6',form:'clock'},
+    eclipse:  {ground:'#24303a',light:'#423746',accent:'#ef545d',obj:'#33333f',sky:'#502f46',fog:'#673748',form:'eclipse'},
+    celestial:{ground:'#8ea6bf',light:'#d0e5f1',accent:'#fff4b5',obj:'#e3e8eb',sky:'#c4e4fa',fog:'#ace0f0',form:'sky'},
+    oblivion: {ground:'#1c1733',light:'#40345d',accent:'#b38bff',obj:'#383049',sky:'#281c42',fog:'#513d76',form:'oblivion'}
+  };
+  const biomeAt=(regions,x,z)=>regions.find(r=>x>=r.bounds[0]&&x<=r.bounds[1]&&z>=r.bounds[2]&&z<=r.bounds[3]);
+  function biomeDecor(m,x,z,b,i,h){
+    const c=color(b.obj),a=color(b.accent),g=color(b.ground),l=color(b.light),r=.8+h*.14;
+    const rock=(xx,zz,rx,ry,rz,co=c)=>m.ell(xx,ry*.35,zz,rx,ry,rz,co,6,3);
+    const pillar=(xx,zz,hh,co=c)=>{m.box(xx,0,zz,1.5,.25,1.5,mul(co,.83));m.cyl(xx,.25,zz,.55,.46,hh,co,6);m.box(xx,hh+.25,zz,1.32,.24,1.32,co);};
+    const rune=(xx,zz,rr)=>m.ring(xx,.09,zz,rr,.12,a,18);
+    switch(b.form){
+      case 'starwood': m.cyl(x,0,z,.36,.17,h*.8,c,7);m.ell(x,h*.8,z,1.65,h*.44,1.5,l,7,4);for(let k=0;k<3;k++)m.ell(x+Math.cos(k*2.1)*1.25,h*.8+k*.3,z+Math.sin(k*2.1)*1.25,.21,.21,.21,a,5,3);break;
+      case 'ruins': if(i%2){pillar(x,z,h*.65);m.box(x+1.2,0,z+1,1.4,.5,2.2,c,.6);}else{m.box(x,0,z,3.5,1.5,1.0,c,.2);m.box(x-1.15,1.5,z,1.1,1.1,1,c,.2);m.box(x+1.15,1.5,z,1.1,.6,1,c,.2);}break;
+      case 'meadow': for(let k=0;k<6;k++){let dx=Math.cos(k*1.7)*1.2,dz=Math.sin(k*1.7)*1.2;m.cyl(x+dx,0,z+dz,.11,0,.7+h*.13,k%3?a:c,4);}if(i%4===0)rock(x,z,1.55,.45,1.4,l);break;
+      case 'fortress': m.box(x,0,z,2.5,h*.75,2.5,c);for(let dx of [-.9,.9])for(let dz of [-.9,.9])m.box(x+dx,h*.75,z+dz,.55,.75,.55,l);m.box(x,.8,z+1.27,.6,1.8,.07,a);break;
+      case 'ravine': rock(x,z,r*1.45,h*.7,r*.65,c);rock(x+.8,z+.4,r*.6,h*.43,r*.8,mul(c,.75));break;
+      case 'dunes': rock(x,z,r*2.45,.65+h*.16,r*1.65,l);if(i%3===0){m.cyl(x,0,z,1.55,0,h+1,c,4);m.cyl(x,h+.7,z,.24,0,.35,a,4);}break;
+      case 'ice': m.disc(x,.04,z,2.4,1.9,a,10);crystal(m,x,0,z,1.2,h+1,c);crystal(m,x+1.3,0,z-.4,.65,h*.68,a);break;
+      case 'lava': m.disc(x,.04,z,2.7,1.9,a,10);m.disc(x,.052,z,1.6,1.2,color('#ffd15f'),9);m.cyl(x,0,z,1.6,.73,h*.8,c,7);m.cyl(x,h*.8,z,.73,.46,.12,a,7);break;
+      case 'dragon': rock(x,z,r*1.6,h*.42,r*1.1,c);for(let k=0;k<3;k++)m.cyl(x+(k-1)*1.1,.6,z+.15,.38,0,h*(.55+.10*k),a,5);break;
+      case 'chaos': rune(x,z,2.25);m.cyl(x,0,z,1.15,.48,h*.8,c,6);crystal(m,x,h*.8,z,.65,h*.5,a);break;
+      case 'nebula': m.cyl(x,0,z,.25,.16,h*.48,c,6);m.ell(x,h*.52,z,1.75,.62,1.75,l,9,4);m.ell(x,h*.68,z,1.25,.6,1.25,a,8,4);for(let k=0;k<3;k++)m.ell(x+Math.cos(k*2.1)*1.5,h*.9,z+Math.sin(k*2.1)*1.5,.16,.16,.16,a,5,3);break;
+      case 'geode': m.disc(x,.05,z,2.3,2.2,l,10);for(let k=0;k<4;k++){let ang=k*1.57;crystal(m,x+Math.cos(ang)*1.05,0,z+Math.sin(ang)*1.05,.62,h*(.65+k*.16),k%2?a:c);}break;
+      case 'storm': m.cyl(x,0,z,1.05,.44,h*.78,c,5);m.ell(x,h*.8,z,.47,.47,.47,a,7,4);rune(x,z,1.9);m.box(x+1.3,.06,z,2.25,.04,.15,a,.4);break;
+      case 'temple': pillar(x,z,h*.8);if(i%2===0){pillar(x+2.4,z,h*.8);m.box(x+1.2,h*.8+.5,z,3.9,.45,1.3,a);}break;
+      case 'void': rune(x,z,2.35);m.disc(x,.055,z,1.95,1.6,mul(g,.5),12);m.box(x,h*.35,z,1.55,1.55,1.55,c,.78);m.box(x,h*.35+.55,z,1.62,.10,1.62,a,.78);break;
+      case 'meteor': m.disc(x,.045,z,2.75,2.1,mul(g,.6),12);m.ring(x,.055,z,2.6,.25,l,18);rock(x,z,1.2,h*.48,1.1,c);m.box(x,h*.37,z+.8,.75,.13,.12,a,.3);break;
+      case 'clock': m.disc(x,.05,z,2.35,2.35,l,16);rune(x,z,2.2);for(let k=0;k<8;k++){let ang=k*TAU/8;m.box(x+Math.cos(ang)*1.75,.07,z+Math.sin(ang)*1.75,.30,.04,.11,a,-ang);}m.cyl(x,0,z,.6,.48,h*.65,c,8);m.ring(x,h*.65+.3,z,1.45,.15,a,20);break;
+      case 'eclipse': m.cyl(x,0,z,1.4,.67,h*.7,c,6);m.ell(x,h*.9,z,.91,.91,.91,color('#161723'),9,5);m.ring(x,h*.9,z,1.27,.19,a,24);rune(x,z,1.8);break;
+      case 'sky': m.ell(x,.9,z,1.85,.8,1.3,c,8,4);m.ell(x+1.2,.8,z+.3,.8,.58,.8,c,6,4);crystal(m,x,2.0,z,.69,h*.68,a);break;
+      case 'oblivion': for(let k=0;k<3;k++){const ang=k*TAU/3;m.box(x+Math.cos(ang)*1.1,.35+k*.5,z+Math.sin(ang)*1.1,.7,h*.65,.7,c,ang);m.box(x+Math.cos(ang)*1.1,.35+k*.5+h*.65,z+Math.sin(ang)*1.1,.75,.13,.75,a,ang);}rune(x,z,2.2);break;
+    }
+  }
   function crystal(m,x,y,z,r,h,co){m.cyl(x,y,z,r*.55,r,h*.24,mul(co,.72),5);m.cyl(x,y+h*.24,z,r,.83*r,h*.46,co,5);m.cyl(x,y+h*.7,z,.83*r,0,h*.30,mix(co,[1,1,1],.34),5);}
   let seed=174;const rng=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
   class Mesh {
@@ -29,14 +82,30 @@ window.CrazyWorld3D = (() => {
     ring(x,y,z,r,w,col,n=36){for(let i=0;i<n;i++){let a=i*TAU/n,b=(i+1)*TAU/n;let p=(a,r)=>[x+Math.cos(a)*r,y,z+Math.sin(a)*r];this.quad(p(a,r),p(b,r),p(b,r-w),p(a,r-w),col,[0,1,0]);}}
   }
   function terrainChunk(cx,cz,regions,realm=1){const th=theme(realm),m=new Mesh(),x0=cx*20,z0=cz*20;seed=((cx+1)*73856093^(cz+1)*19349663)>>>0;
-    const region=(x,z)=>regions.find(r=>x*20>=r.bounds[0]&&x*20<=r.bounds[1]&&z*20>=r.bounds[2]&&z*20<=r.bounds[3]);
+    const region=(x,z)=>biomeAt(regions,x*20,z*20);
     const flat=(x,z,w,d,co,y=.015)=>m.quad([x-w/2,y,z-d/2],[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],co,[0,1,0]);
-    for(let z=z0;z<Math.min(z0+20,200);z+=4)for(let x=x0;x<Math.min(x0+20,320);x+=4){let r=region(x+2,z+2),co=mul(r?mix(color(r.color),th.ground,th.tint):th.ground,.86+rng()*.24);flat(x+2,z+2,4,4,co,0);}
-    if(x0<=160&&x0+20>=160)flat(160,z0+10,2,20,th.road,.025);
-    if(z0<=100&&z0+20>=100)flat(x0+10,100,20,2,th.road,.026);
+    for(let z=z0;z<Math.min(z0+20,200);z+=4)for(let x=x0;x<Math.min(x0+20,320);x+=4){
+      const r=region(x+2,z+2),b=realm!==1&&BIOMES[r?.id],noise=rng();
+      const co=b?mix(color(b.ground),color(b.light),.12+noise*.42):mul(r?mix(color(r.color),th.ground,th.tint):th.ground,.86+noise*.24);
+      flat(x+2,z+2,4,4,co,0);
+      if(b){
+        const a=color(b.accent),f=b.form;
+        if(['lava','eclipse','ice','void','chaos','storm'].includes(f)&&noise>.56){
+          const q=.2+noise*.48, y=.018, z1=z+noise*2,z2=z+4-noise*1.2;
+          m.quad([x,y,z1],[x+4,y,z2],[x+4,y,z2+q],[x,y,z1+q],mix(co,a,f==='lava'||f==='eclipse'?.87:.56),[0,1,0]);
+        }else if(['dunes','meadow','ruins','fortress','temple','clock','meteor'].includes(f)&&noise>.46){
+          flat(x+2,z+1.2,3.6,f==='dunes'?1.0:.18,mix(co,color(b.light),.65),.012);
+        }else if(['starwood','nebula','geode','dragon','sky','oblivion','ravine'].includes(f)&&noise>.52){
+          m.disc(x+noise*3,.015,z+2,.32+noise*.5,.23+noise*.38,mix(co,a,.48),6);
+        }
+      }
+    }
+    if(x0<=160&&x0+20>=160)flat(160,z0+10,2,20,realm!==1&&BIOMES[region(160,z0+10)?.id]?color(BIOMES[region(160,z0+10).id].light):th.road,.025);
+    if(z0<=100&&z0+20>=100)flat(x0+10,100,20,2,realm!==1&&BIOMES[region(x0+10,100)?.id]?color(BIOMES[region(x0+10,100).id].light):th.road,.026);
     const tree=(x,z,h,co)=>{m.cyl(x,0,z,.27,.13,h*.65,C.wood,6);for(let k=0;k<3;k++)m.cyl(x,h*(.27+k*.19),z,1.3-k*.24,.06,h*.44,k%2?co:mul(co,.77),7);};
     for(let i=0;i<10;i++){let x=x0+1+rng()*18,z=z0+1+rng()*18,r=region(x,z),kind=r?.id||'wild';kind=({astral:'slime',ruin:'guardian',beast:'wolf',knight:'guardian',shadow:'wolf',titan:'golem',frost:'ice',inferno:'fire',wyrm:'dragon',abyss:'boss',nebula:'slime',crystal:'guardian',storm:'wolf',sanctum:'guardian',void:'wolf',meteor:'golem',eternal:'ice',eclipse:'fire',celestial:'dragon',oblivion:'boss'})[kind]||kind;if(Math.abs(x-160)<16&&Math.abs(z-100)<16||Math.abs(x-160)<2||Math.abs(z-100)<2||Math.hypot(x-295,z-32.5)<13||r&&Math.hypot(x-r.x/20,z-r.y/20)<4)continue;
-      if(realm===2){const base=r?mix(color(r.color),th.accent,.65):th.accent, h=2.5+rng()*3.8;
+      const b=realm!==1&&BIOMES[r?.id];if(b){biomeDecor(m,x,z,b,i,2.5+rng()*3.5);}
+      else if(realm===2){const base=r?mix(color(r.color),th.accent,.65):th.accent, h=2.5+rng()*3.8;
         if(i%3===0){m.cyl(x,0,z,1.2,.92,.45,th.stone,6);m.cyl(x,.45,z,.8,.45,h*.63,th.stone,6);crystal(m,x,.45+h*.63,z,.5,h*.5,base);}
         else{m.disc(x,.035,z,1.7,1.5,mul(th.ground,.72),12);crystal(m,x,0,z,.65+rng()*.6,h,base);crystal(m,x+1.05,0,z-.5,.45,h*.49,mix(base,th.accent,.4));}
       }else if(realm===3){const base=r?mix(color(r.color),color('#d3f5f0'),.68):color('#d3f5f0'),h=2.7+rng()*3.5;
@@ -45,7 +114,14 @@ window.CrazyWorld3D = (() => {
       }else if(['golem','fire','boss','guardian','dragon','wolf'].includes(kind)){let size=.4+rng()*1.6;m.ell(x,size*.25,z,size,size*.9,size*.8,mul(r?color(r.color):C.stone,.65),6,4);if(kind==='fire')m.cyl(x,0,z,.5,.08,2+rng()*2,color('#d97949'),5);}
       else if(kind==='potato'){m.ell(x,.3,z,.48,.36,.45,color('#b99d64'),7,4);m.cyl(x,.5,z,.2,.05,.55,C.leaf,5);}
       else tree(x,z,2.3+rng()*3.0,kind==='ice'?color('#bfdae3'):C.leaf2);
-    }return m;
+    }
+    if(realm!==1)for(const r of regions){const b=BIOMES[r.id];if(!b||['abyss','oblivion'].includes(r.id))continue;const x=r.x/20+7,z=r.y/20-5;
+      if(x>=x0&&x<x0+20&&z>=z0&&z<z0+20){
+        m.disc(x,.04,z,3.1,2.9,color(b.light),16);
+        biomeDecor(m,x,z,b,0,6.5);
+      }
+    }
+    return m;
   }
   function landmarks(realm=1){const th=theme(realm),m=new Mesh(),flat=(x,z,w,d,co,y=.03)=>m.quad([x-w/2,y,z-d/2],[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],co,[0,1,0]);
     seed=174+realm;
@@ -62,10 +138,15 @@ window.CrazyWorld3D = (() => {
       };
       for(const [x,z] of [[155,95],[165.5,95],[150,108],[170,108]])tower(x,z);
       m.cyl(160,.055,100,2.5,2.5,.48,mul(stone,.78),16);m.cyl(160,.535,100,2.1,2.1,.22,accent,16);crystal(m,160,.76,100,1.1,royal?4.8:4.1,royal?color('#b8f4fb'):accent);m.ring(160,2.8,100,2.1,.15,accent,24);
-      flat(295,32.5,19,16,mul(stone,.57));for(const r of [3,5,7.9])m.ring(295,.061,32.5,r,.24,accent,40);
-      for(let i=0;i<8;i++){const a=i*TAU/8,x=295+Math.cos(a)*9,z=32.5+Math.sin(a)*7;
-        m.cyl(x,0,z,.95,.81,.4,stone,8);m.cyl(x,.4,z,.58,.45,royal?5.5:3.7,stone,8);
-        crystal(m,x,royal?6.2:4.1,z,.72,royal?2.1:3.6,royal?color('#c9f8ff'):accent);}
+      const bossBiome=BIOMES[royal?'oblivion':'abyss'],bossAccent=color(bossBiome.accent),bossStone=color(bossBiome.obj);
+      flat(295,32.5,19,16,color(bossBiome.ground));
+      if(royal){
+        for(const r of [3,6,8.7])for(let k=0;k<12;k++){const a=k*TAU/12,b=a+TAU/18;const pt=(ang,rad)=>[295+Math.cos(ang)*rad,.063,32.5+Math.sin(ang)*rad];m.quad(pt(a,r),pt(b,r),pt(b,r-.28),pt(a,r-.28),bossAccent,[0,1,0]);}
+        for(let i=0;i<6;i++){const a=i*TAU/6,x=295+Math.cos(a)*9,z=32.5+Math.sin(a)*7;for(let k=0;k<3;k++){m.box(x,.35+k*2.2,z,1.55-k*.27,1.65,1.55-k*.27,bossStone,a+k*.22);m.box(x,.35+k*2.2+1.7,z,1.45-k*.27,.15,1.45-k*.27,bossAccent,a+k*.22);}}
+      }else{
+        for(const r of [3,5,7.9])m.ring(295,.061,32.5,r,.24,bossAccent,40);
+        for(let i=0;i<8;i++){const a=i*TAU/8,x=295+Math.cos(a)*9,z=32.5+Math.sin(a)*7;m.cyl(x,0,z,.95,.81,.4,bossStone,8);m.cyl(x,.4,z,.58,.45,3.7,bossStone,8);crystal(m,x,4.1,z,.72,3.6,bossAccent);}
+      }
       return m;
     }
     flat(160,100,30,30,mul(C.stone,.8));for(let z=85;z<115;z+=1.6)for(let x=145;x<175;x+=2){flat(x,z,1.8,1.45,mul(C.stone,.8+rng()*.3),.04);}
@@ -126,14 +207,14 @@ window.CrazyWorld3D = (() => {
     function cached(key,build){if(!templates.has(key)){const mesh=new Mesh();build(mesh);templates.set(key,new Float32Array(mesh.a));if(templates.size>800)templates.delete(templates.keys().next().value);}return templates.get(key);}
     let frameBuffer=new Float32Array(262144);
     function appendModel(data,offset,x,z){if(offset+data.length>frameBuffer.length){let grown=new Float32Array(Math.max(frameBuffer.length*2,offset+data.length));grown.set(frameBuffer);frameBuffer=grown;}frameBuffer.set(data,offset);for(let i=offset;i<offset+data.length;i+=9){frameBuffer[i]+=x;frameBuffer[i+2]+=z;}return offset+data.length;}
-    const ctx=overlay.getContext('2d'),smooth=new Map();let buildingHits=[],lastRealm=0,q='high',last=0,camX=160,camZ=100,lastMe=null,lastState=null,ok=true;
+    const ctx=overlay.getContext('2d'),smooth=new Map();let buildingHits=[],lastRealm=0,q='high',last=0,camX=160,camZ=100,lastMe=null,lastState=null,ok=true,sceneFog=null,sceneSky=null;
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false;canvas.hidden=true;});canvas.addEventListener('webglcontextrestored',()=>{ok=false;canvas.hidden=true;});
     function buffers(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12);});}
     function project(p,vp){let [x,y,z]=p,w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];if(w<=0)return null;let a=(vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w,b=(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w;if(Math.abs(a)>1.15||Math.abs(b)>1.15)return null;return [(a+1)*overlay.width/2,(1-b)*overlay.height/2];}
     function label(p,e,own){if(!p)return;let [x,y]=p;ctx.font='700 13px system-ui';ctx.textAlign='center';ctx.strokeStyle='#152422';ctx.lineWidth=3;const text=e.player?e.name+(e.admin?' ADMIN Lv.∞':' Lv.'+e.level+(e.job_name&&e.job!=='novice'?' '+e.job_name:'')):e.name;ctx.strokeText(text,x,y);ctx.fillStyle=own?'#9ef4d7':e.player?'#f6e2af':'#fff0d0';ctx.fillText(text,x,y);let w=['boss','abyss','oblivion'].includes(e.kind)?70:42;ctx.fillStyle='#142323';ctx.fillRect(x-w/2,y+5,w,5);ctx.fillStyle=e.player?'#65d4a1':'#ed7970';ctx.fillRect(x-w/2,y+5,w*clamp(e.hp/e.maxhp,0,1),5);}
     function draw(state,input,t){if(!ok)return false;
       const dt=clamp((t-last)/1000,0,.06)||.016;last=t;let me=state.me;let mx=me.x/20,mz=me.y/20;
-      if(!lastMe||lastMe!==me.name||lastRealm!==state.world.realm){camX=mx;camZ=mz;smooth.clear();lastMe=me.name;lastRealm=state.world.realm;}
+      if(!lastMe||lastMe!==me.name||lastRealm!==state.world.realm){camX=mx;camZ=mz;sceneFog=null;sceneSky=null;smooth.clear();lastMe=me.name;lastRealm=state.world.realm;}
       const next=state!==lastState;lastState=state;
       const smoothFactor=1-Math.exp(-dt*12);
       let own=smooth.get('p:'+me.name);if(!own)own={x:mx,z:mz,v:0};
@@ -147,7 +228,7 @@ window.CrazyWorld3D = (() => {
       const width=Math.max(480,Math.round(canvas.clientWidth*r)),height=Math.max(300,Math.round(canvas.clientHeight*r));
       if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
       const vp=matrixMult(perspective(width/height),view(eye,center));
-      const th=theme(state.world.realm);gl.clearColor(...th.sky,1);gl.viewport(0,0,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.uniformMatrix4fv(up,false,vp);gl.uniform3fv(ue,eye);gl.uniform3fv(uf,th.fog);gl.uniform3fv(ul,th.light);
+      const th=theme(state.world.realm),localBiome=state.world.realm!==1&&BIOMES[biomeAt(state.world.regions,own.x*20,own.z*20)?.id],targetFog=localBiome?color(localBiome.fog):th.fog,targetSky=localBiome?color(localBiome.sky):th.sky;sceneFog=sceneFog?mix(sceneFog,targetFog,Math.min(1,dt*4)):targetFog;sceneSky=sceneSky?mix(sceneSky,targetSky,Math.min(1,dt*4)):targetSky;gl.clearColor(...sceneSky,1);gl.viewport(0,0,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.uniformMatrix4fv(up,false,vp);gl.uniform3fv(ue,eye);gl.uniform3fv(uf,sceneFog);gl.uniform3fv(ul,th.light);
       const cX=Math.floor(camX/20),cZ=Math.floor(camZ/20);for(let z=Math.max(0,cZ-2);z<=Math.min(9,cZ+2);z++)for(let x=Math.max(0,cX-2);x<=Math.min(15,cX+2);x++){const ch=getChunk(x,z,state.world.regions,state.world.realm);buffers(ch.buffer);gl.drawArrays(gl.TRIANGLES,0,ch.count);}const land=getLand(state.world.realm);buffers(land.buffer);gl.drawArrays(gl.TRIANGLES,0,land.count);
       let vertexOffset=0;const portal=state.world.portal;if(portal&&Math.hypot(portal.x/20-camX,portal.y/20-camZ)<40){let model=cached('portal:'+state.world.realm+':'+portal.enabled,m=>{const col=portal.enabled?th.accent:color('#747984');m.disc(0,.035,0,2,1.7,C.dark);m.ring(0,.08,0,2,.24,col);m.ell(0,2.05,0,1.4,2.0,.25,col,14,8);m.ell(0,2.05,.16,1.05,1.65,.12,portal.enabled?mul(th.accent,.53):color('#313845'),12,8);for(let side of [-1,1])m.cyl(side*1.9,0,0,.35,.24,3.5,C.stone,7);});vertexOffset=appendModel(model,vertexOffset,portal.x/20,portal.y/20);}
       for(const n of (state.npcs||[])){if(!n.unlocked||Math.hypot(n.x/20-camX,n.y/20-camZ)>31)continue;const model=cached('npc:'+n.job,m=>playerModel(m,0,0,{job:n.job,gear_family:'common',gear_weapon_color:'#dbba78',gear_armor_color:'#d4a65c'},false,0,0));vertexOffset=appendModel(model,vertexOffset,n.x/20,n.y/20);}
@@ -166,5 +247,5 @@ window.CrazyWorld3D = (() => {
     }
     return {draw,setQuality(v){q=v;},hitBuilding(e){if(!ok)return null;const r=overlay.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*overlay.width,y=(e.clientY-r.top)/r.height*overlay.height;return buildingHits.find(p=>Math.abs(x-p.x)<40&&Math.abs(y-p.y)<45)?.hit;}};
   }catch(e){console.warn('3D not available',e);return null;}}
-  return {create};
+  return {create,BIOMES,biomeAt};
 })();
