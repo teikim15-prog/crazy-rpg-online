@@ -65,3 +65,7 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 ## v0.12 — Duel Tiers & Second Awakening
 - Lifetime PvP wins determine tier (Bronze 0, Silver 3, Gold 10, Platinum 25, Diamond 50, Master 100, Grandmaster 200, Champion 500). Losses do not demote, NPC wins do not count. Rankings are strictly win totals; equal wins share a rank. Existing wins count immediately.
 - Eleven advanced jobs, one per first job. World 2 capital, matching first job and level 40/chapter 3 for basic classes, 60/chapter 6 for hidden classes, 80/final chapter for Chaos. Hidden prerequisite remains required. Admin bypasses unlock requirements. All existing equipment, enhancements, currency and progress are preserved; advanced classes retain parent gear compatibility and gain stronger exclusive gear. New skill multipliers, names, range, cooldowns, defense and visual effects apply to field and arena.
+
+## v0.13 — Transcendence
+- World 2 capital: God (99,999,999,999 HP) and Existence (999,999,999,999 HP). Both require actual KO, no time limit, and no administrator unlock bypass. Defeat God to unlock Fatebreaker, equip Fatebreaker to challenge Existence, defeat Existence to unlock Concept permanently.
+- Telegraphed area attacks; dodge to expose a single weak-point strike (2%/1% max HP minimum damage). Only these two duels allow inventory potions (25% max HP or 60 HP minimum, 2-second cooldown). Regular PvP/NPC rules remain unchanged.

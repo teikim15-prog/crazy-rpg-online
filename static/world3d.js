@@ -41,7 +41,7 @@ window.CrazyWorld3D = (() => {
     flat(295,32.5,19,16,color('#493744'));m.ring(295,.06,32.5,7,.4,color('#dc845e'));for(let a=0;a<TAU;a+=TAU/8){let x=295+Math.cos(a)*9,z=32.5+Math.sin(a)*7;m.box(x,0,z,1.3,4.5,1.3,C.dark);m.cyl(x,4.5,z,.85,.04,2,color('#8d4758'),7);}
     return m;
   }
-  const advanced={berserker:'warrior',swordmaster:'swordsman',archmage:'mage',windranger:'archer',nightblade:'assassin',highpriest:'priest',dragonemperor:'dragonknight',abyssmonarch:'shadowlord',timeoverlord:'chronomancer',celestialguard:'paladin',chaossovereign:'chaos'};
+  const advanced={berserker:'warrior',swordmaster:'swordsman',archmage:'mage',windranger:'archer',nightblade:'assassin',highpriest:'priest',dragonemperor:'dragonknight',abyssmonarch:'shadowlord',timeoverlord:'chronomancer',celestialguard:'paladin',chaossovereign:'chaos',fatebreaker:'chaos',concept:'chaos'};
   function playerModel(m,x,z,e,own,t,vel){let walk=Math.min(1,vel*4),swing=Math.sin(t*.013)*.21*walk;let co=e.job&&e.job!=='novice'?color(({warrior:'#9d6537',swordsman:'#507da8',mage:'#9369c0',archer:'#648b4c',assassin:'#594766',priest:'#c4b185',dragonknight:'#b85c42',shadowlord:'#755199',chronomancer:'#54a2ae',paladin:'#d5bc65',chaos:'#b652ad'})[advanced[e.job]||e.job]||'#2a5f88'):own?C.blue:C.red;
     m.disc(x,.06,z,.62,.43,color('#293c2d'),16);
     for(let side of [-1,1]){let q=side*swing;m.box(x+side*.17,.08,z+q,.24,.65,.31,C.dark);m.box(x+side*.17,.06,z+q+.08,.26,.16,.43,C.metal);m.ell(x+side*.17,.73,z+q,.15,.17,.16,C.metal,6,3);}

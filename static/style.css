@@ -65,3 +65,5 @@
 .tier-progress{height:8px;background:#0b1421;border-radius:9px;margin:12px 0 5px;overflow:hidden}.tier-progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#bda5ff,#ffdf83);border-radius:9px;transition:width .3s}
 #duelTierNext{font-size:13px;color:#c4d2e3;margin:7px 0}
 .second-job-grid{grid-template-columns:repeat(auto-fit,minmax(175px,1fr))}.second-job-card{border-color:#8d6aab;background:linear-gradient(135deg,#28203b,#151c31)}.second-job-card strong{color:#f2cbff}.job-requirement{color:#e7cf9b!important}
+
+.divine-npc{border-color:#a179d9;background:linear-gradient(145deg,#251d3e,#171d2c);color:#f2e8ff}.divine-npc h4{color:#f8d68b}.divine-npc .npc-reward{color:#e6c1ff}

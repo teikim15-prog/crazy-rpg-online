@@ -2,7 +2,7 @@
 // Original procedural effects, no external assets or downloads.
 window.CrazyFX=(()=>{
   const colors={novice:'#f8ca78',warrior:'#ffad50',swordsman:'#7bdfff',mage:'#bb83ff',archer:'#91f596',assassin:'#e660b8',priest:'#ffe9a0',dragonknight:'#ff6746',shadowlord:'#a48fff',chronomancer:'#6ff3ed',paladin:'#ffe35e',chaos:'#ed72ff'};
-  const advanced={berserker:'warrior',swordmaster:'swordsman',archmage:'mage',windranger:'archer',nightblade:'assassin',highpriest:'priest',dragonemperor:'dragonknight',abyssmonarch:'shadowlord',timeoverlord:'chronomancer',celestialguard:'paladin',chaossovereign:'chaos'};
+  const advanced={berserker:'warrior',swordmaster:'swordsman',archmage:'mage',windranger:'archer',nightblade:'assassin',highpriest:'priest',dragonemperor:'dragonknight',abyssmonarch:'shadowlord',timeoverlord:'chronomancer',celestialguard:'paladin',chaossovereign:'chaos',fatebreaker:'chaos',concept:'chaos'};
   const active=[],seen=new Set(),order=[];let realm=0,lastStep=0,lastMusic=0,musicIndex=0,enabled=true,bgm=true,volume=.55,ac=null,master=null,musicGain=null,noise=null,lastSound={};
   const now=()=>performance.now(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   function unlock(){

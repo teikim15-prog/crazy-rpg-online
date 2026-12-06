@@ -226,6 +226,7 @@ SECOND_JOBS={
  'timeoverlord':('chronomancer',60,6),
  'celestialguard':('paladin',60,6),
  'chaossovereign':('chaos',80,10),
+ 'concept':('fatebreaker',0,0),
 }
 JOBS.update({
  'berserker':('광전사', '강력한 근접 공격과 강철 방어 · 대지 분쇄', 1.95, 5.8, 115, 245, 5, 0.58, 0),
@@ -240,6 +241,9 @@ JOBS.update({
  'celestialguard':('천상의 수호자', '최상급 방어와 회복 · 천상의 성역', 2.35, 7.5, 175, 355, 3.9, 0.38, 0.4),
  'chaossovereign':('혼돈의 지배자', '혼돈의 광역 파괴와 회복 · 태초의 종말', 3.65, 12.5, 245, 490, 2.9, 0.44, 0.2),
 })
+JOBS.update({'fatebreaker':('운명을 거스르는 자','신의 운명을 끊는 초월 직업 · 운명 절단',4.5,16,260,490,2.7,.38,.25),'concept':('개념','존재의 법칙을 지배하는 초월 직업 · 개념 붕괴',7.0,26,320,560,2.1,.25,.35)})
+JOB_SKILLS.update({'fatebreaker':'운명 절단','concept':'개념 붕괴'})
+HIDDEN_JOBS['fatebreaker']=('NPC 신 처치 (관리자도 필수)',lambda p: p['npc_duels'].get('2:god',0)>0)
 JOB_SKILLS.update({'berserker':'대지 분쇄','swordmaster':'천공검무','archmage':'별빛 대폭발','windranger':'폭풍의 화살','nightblade':'월영 난무','highpriest':'천상의 축복','dragonemperor':'용왕의 격노','abyssmonarch':'심연 멸절','timeoverlord':'시간 붕괴','celestialguard':'천상의 성역','chaossovereign':'태초의 종말'})
 def base_job(j):return SECOND_JOBS[j][0] if j in SECOND_JOBS else j
 def admin(p): return bool(ADMIN_NAME and p['name']==ADMIN_NAME)
@@ -273,6 +277,8 @@ FAMILIES.update({
  'timeoverlord':('시간의 지배자', '시간의 지배자 시계봉', '시간의 초월복', 155),
  'celestialguard':('천상의 수호자', '천상의 성검', '천상의 성광갑', 155),
  'chaossovereign':('혼돈의 지배자', '혼돈 지배자의 종말검', '혼돈 지배자의 종말갑', 165),
+ 'fatebreaker':('운명을 거스르는 자','운명 절단검','운명의 초월갑',190),
+ 'concept':('개념','개념의 종언','존재의 법칙갑',230),
 })
 def free_shop(p):return admin(p) or bool(FREE_SHOP_NAME and p['name']==FREE_SHOP_NAME)
 def rank_info(rank):
@@ -362,6 +368,9 @@ def spawn(i):
 for i in range(272): MOBS[i]=spawn(i)
 def job_config(p):return JOBS.get(p['job'],JOBS['novice'])
 def job_unlocked(p,j):
+    # No admin bypass for these two earned unlocks. Both remain unlocked permanently.
+    if j=='fatebreaker':return p['npc_duels'].get('2:god',0)>0
+    if j=='concept':return job_unlocked(p,'fatebreaker') and p['npc_duels'].get('2:existence',0)>0
     if j in SECOND_JOBS:
         parent,level,chapter=SECOND_JOBS[j]
         return admin(p) or (base_job(p['job'])==parent and p['level']>=level and p['quest2']>=chapter and job_unlocked(p,parent))
@@ -527,7 +536,12 @@ for realm,regions,kinds in [(1,REGIONS,KINDS),(2,REGIONS2,KINDS2)]:
           title=('모험의 첫걸음' if i==0 else r[1]+' 토벌 의뢰'),target=k[5],target_name=k[0],goal=1 if i==10 else 3+i//3,
           xp=120+lv*35,gold=90+lv*20,rank=rank,level=lv,job=('warrior','swordsman','mage','archer')[i%4],
           maxhp=95 if realm==1 and i==0 else 100+lv*24,atk=12 if realm==1 and i==0 else 24+lv*9,defense=2 if realm==1 and i==0 else 5+lv*2)
+DIVINE_NPCS={'2:god':('신',99999999999,3100,2120,'운명을 거스르는 자',.02,.45),'2:existence':('존재',999999999999,3330,2120,'개념',.01,.65)}
+for nid,(name,hp,x,y,unlock,weak,blast) in DIVINE_NPCS.items():
+    NPCS[nid]=dict(id=nid,name=name,realm=2,region='town',region_name='각성의 왕도',index=0,x=x,y=y,title='초월의 시련',target='',target_name='',goal=0,xp=0,gold=0,rank=65,level=999 if nid=='2:god' else 9999,job='swordsman',maxhp=hp,atk=0,defense=0,divine=True,unlock_job=unlock,weak_fraction=weak,blast_fraction=blast)
 def npc_unlocked(p,n):
+    if n.get('divine'):
+        return p['realm']==2 and (n['id']=='2:god' or (job_unlocked(p,'fatebreaker') and (base_job(p['job'])=='fatebreaker' or job_unlocked(p,'concept'))))
     return p['realm']==n['realm'] and (admin(p) or n['index']==0 or p['quest' if p['realm']==1 else 'quest2']>=n['index']-1)
 def npc_near(p,n):return distance(p,n)<=200
 def npc_status(p):
@@ -564,6 +578,7 @@ def npc_action(p,act,nid):
     if not npc_unlocked(p,n):return 403,'스토리를 진행해 지역을 해금하세요.'
     if not npc_near(p,n):return 400,'NPC 가까이 이동한 뒤 대화하세요.'
     if p['name'] in ARENA_BY_PLAYER:return 403,'대전 중에는 사용할 수 없습니다.'
+    if n.get('divine') and act!='npc_duel':return 400,'초월 NPC는 결투 전용입니다.'
     count=p['npc_quests'].get(nid);now=time.time()
     if act=='npc_accept':
         if count is not None:return 409,'이미 수락한 의뢰입니다.'
@@ -584,7 +599,9 @@ def npc_arena_start(p,n):
     t=time.monotonic();aid=secrets.token_hex(8);name=p['name'];bot='@npc:'+n['id']
     r=rank_info(n['rank']);f=arena_player(p,240.);g=dict(name=n['name']+' [NPC]',npc=True,x=720.,y=300.,hp=n['maxhp'],maxhp=n['maxhp'],job=n['job'],level=n['level'],admin=False,atk=n['atk']+r['atk'],defense=n['defense']+r['defense'],weapon_rank=r['grade'],armor_rank=r['grade'],gear_weapon_color=r['color'],gear_armor_color=r['color'],swing=0,skill=0,guard=0,skill_cd=t+7,attack_cd=0)
     ARENAS[aid]=dict(id=aid,npc_id=n['id'],npc_key=bot,start=t+3,end=t+93,fighters={name:f,bot:g},events=deque(maxlen=12),seq=0)
-    ARENA_BY_PLAYER[name]=aid;p['arena_result']='';p['dx']=p['dy']=0;p['move']=0;say(p,n['name']+'와 결투! 3초 후 시작!')
+    if n.get('divine'):
+        ARENAS[aid].update(divine=True,end=float('inf'),next_blast=t+7,warning=None,exposed_until=0,weak_charges=0,heal_cd=0)
+    ARENA_BY_PLAYER[name]=aid;p['arena_result']='';p['dx']=p['dy']=0;p['move']=0;say(p,n['name']+'와 결투! 3초 후 시작!'+(' · 물약 허용 · 실제 처치만 승리' if n.get('divine') else ''))
     return 200,p['msg']
 
 DUEL_TIERS=[
@@ -602,7 +619,7 @@ def arena_status(p):
             'incoming':[x for (x,y),expiry in DUEL_REQUESTS.items() if y==n and expiry>t],
             'outgoing':[y for (x,y),expiry in DUEL_REQUESTS.items() if x==n and expiry>t],'match':None}
     if a:
-        result['match']={'id':aid,'npc':bool(a.get('npc_id')),'remaining':max(0,round(a['end']-t,1)),'countdown':max(0,round(a['start']-t,1)),
+        result['match']={'id':aid,'npc':bool(a.get('npc_id')),'remaining':None if a.get('divine') else max(0,round(a['end']-t,1)),'divine':bool(a.get('divine')),'healing_allowed':bool(a.get('divine')),'warning':a.get('warning'),'exposed':max(0,round(a.get('exposed_until',0)-t,1)) if a.get('weak_charges',0) else 0,'heal_cd':max(0,round(a.get('heal_cd',0)-t,1)),'countdown':max(0,round(a['start']-t,1)),
             'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','defense','gear_weapon_color','gear_armor_color','weapon_rank','armor_rank','npc')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
             'events':list(a['events'])}
     return result
@@ -614,10 +631,15 @@ def arena_finish(a,winner=None,reason=''):
         if p:
             p['dx']=p['dy']=0;p['move']=0
             p['arena_result']='NPC '+('승리!' if winner==name else '무승부' if winner is None else '패배')+' · '+reason
+            if n.get('divine') and a['fighters'][a['npc_key']]['hp']!=0 and winner==name:
+                winner=None;p['arena_result']='초월의 시련 미완료 · 실제로 처치해야 합니다.'
             if winner==name:
                 first=p['npc_duels'].get(n['id'],0)==0
                 p['npc_duels'][n['id']]=p['npc_duels'].get(n['id'],0)+1
-                if first:p['arena_result']+=' · 첫 승리 보상 '+npc_reward(p,n,True)
+                if first and n.get('divine'):
+                    p['arena_result']+=' · '+n['unlock_job']+' 직업 해금! 왕도에서 전직하세요.'
+                    effect('level',p,actor=p['name'],label=n['unlock_job']+' 해금!')
+                elif first:p['arena_result']+=' · 첫 승리 보상 '+npc_reward(p,n,True)
             say(p,p['arena_result'])
             try:save(p)
             except Exception:pass
@@ -687,9 +709,47 @@ def arena_strike(a,f,g,magic,t):
         # Same weapon, class multiplier, armor and class defense formula as overworld.
         raw=max(1,int(f['atk']*(j[3] if magic else j[2])))
         amount=g['hp'] if f['admin'] else min(g['hp'],max(1,int(raw*JOBS.get(g['job'],JOBS['novice'])[7])-g['defense']))
+        if a.get('divine') and g.get('npc') and a.get('weak_charges',0)>0 and t<a['exposed_until']:
+            n=NPCS[a['npc_id']];amount=min(g['hp'],max(amount,int(g['maxhp']*n['weak_fraction'])));a['weak_charges']=0
+            event['label']='약점 파괴!'
+        if a.get('divine') and f.get('npc') and not g['admin']:
+            amount=min(g['hp'],max(1,int(g['maxhp']*(.10 if a['npc_id']=='2:god' else .15)*JOBS[g['job']][7])))
         g['hp']=max(0,g['hp']-amount);event.update(amount=amount,target=g['name'],tx=g['x'],ty=g['y'])
     a['events'].append(event)
     if g['hp']==0:arena_finish(a,next(k for k,v in a['fighters'].items() if v is f),'KO')
+
+def arena_heal(p,t=None):
+    t=time.monotonic() if t is None else t
+    a=ARENAS[ARENA_BY_PLAYER[p['name']]]
+    if not a.get('divine'):return 403,'일반 결투에서는 회복 물약을 사용할 수 없습니다.'
+    f=a['fighters'][p['name']]
+    if t<a['start'] or t<a['heal_cd']:return 400,'회복 재사용 대기 중입니다.'
+    if not p['potions'] or f['hp']>=f['maxhp']:return 400,'회복할 체력 또는 물약이 없습니다.'
+    p['potions']-=1;before=f['hp'];f['hp']=min(f['maxhp'],f['hp']+max(60,int(f['maxhp']*.25)));a['heal_cd']=t+2
+    a['seq']+=1;a['events'].append(dict(id=a['seq'],actor=f['name'],kind='heal',x=f['x'],y=f['y'],radius=45,amount=0,heal=f['hp']-before,label='회복'))
+    save(p);return 200,'초월 결투 회복!'
+
+def divine_tick(a,f,target,t,dt):
+    n=NPCS[a['npc_id']];w=a['warning']
+    if w:
+        if t<w['until']:return
+        a['warning']=None;a['seq']+=1
+        hit=math.hypot(target['x']-w['x'],target['y']-w['y'])<=w['radius']
+        dmg=min(target['hp'],max(1,int(target['maxhp']*n['blast_fraction']))) if hit and not target['admin'] else 0
+        target['hp']-=dmg
+        a['events'].append(dict(id=a['seq'],actor=f['name'],kind='blast',x=w['x'],y=w['y'],radius=w['radius'],amount=dmg,tx=target['x'],ty=target['y'],label='심판의 광역기' if n['name']=='신' else '존재 소멸'))
+        if not hit:a['exposed_until']=t+5;a['weak_charges']=1
+        if target['hp']==0:arena_finish(a,a['npc_key'],'KO')
+        return
+    if t>=a['next_blast']:
+        a['warning']=dict(x=target['x'],y=target['y'],radius=220 if n['name']=='신' else 260,until=t+1.8)
+        a['next_blast']=t+6.5 if n['name']=='신' else t+5.8
+        return
+    dx=target['x']-f['x'];dy=target['y']-f['y'];dist=math.hypot(dx,dy)
+    if dist>80:
+        f['x']=clamp(f['x']+dx/max(1,dist)*125*dt,65,895);f['y']=clamp(f['y']+dy/max(1,dist)*125*dt,80,520)
+    elif t>=f['attack_cd']:
+        arena_strike(a,f,target,False,t);f['attack_cd']=t+1.8
 
 def arena_tick(t,dt):
     for k,expiry in list(DUEL_REQUESTS.items()):
@@ -704,6 +764,8 @@ def arena_tick(t,dt):
         for f in fs:
             if f.get('npc'):
                 target=next(g for g in fs if g is not f);dx=target['x']-f['x'];dy=target['y']-f['y'];dist=math.hypot(dx,dy)
+                if a.get('divine'):
+                    divine_tick(a,f,target,t,dt);continue
                 j=JOBS[f['job']]
                 if dist>j[4]*.75:
                     f['x']=clamp(f['x']+dx/max(1,dist)*145*dt,65,895);f['y']=clamp(f['y']+dy/max(1,dist)*145*dt,80,520)
@@ -817,8 +879,8 @@ def snapshot(p):
     t=time.monotonic()
     regions,quests,stories,key,kills=realm_config(p);q=quests[p[key]] if p[key]<len(quests) else None
     story=dict(description=stories[p[key]] if q else ('수도의 차원 포탈에서 월드 2로 진입하세요.' if p['realm']==1 else '혼돈을 이겼습니다! 숨겨진 마지막 직업에 도전하세요.'),stage=p[key]+1,title=q[0] if q else f"월드 {p['realm']} 스토리 완결",target=q[1] if q else '',goal=q[3] if q else 0,count=p[kills],zone=q[6] if q else '',target_region=q[2] if q else '',total=len(quests),gold=q[5] if q else 0,completed=q is None)
-    jobs=[{'id':j,'name':JOBS[j][0],'description':JOBS[j][1],'unlocked':job_unlocked(p,j),'hidden':j in HIDDEN_JOBS,'clue':HIDDEN_JOBS[j][0] if j in HIDDEN_JOBS else ''} for j in [*BASIC_JOBS,*HIDDEN_JOBS]]
-    second_jobs=[dict(id=j,name=JOBS[j][0],description=JOBS[j][1],hidden=parent in HIDDEN_JOBS,unlocked=job_unlocked(p,j),parent=JOBS[parent][0],level=level,chapter=chapter,skill=JOB_SKILLS[j]) for j,(parent,level,chapter) in SECOND_JOBS.items()]
+    jobs=[{'id':j,'name':JOBS[j][0],'description':JOBS[j][1],'unlocked':job_unlocked(p,j),'hidden':j in HIDDEN_JOBS,'divine':j=='fatebreaker','clue':HIDDEN_JOBS[j][0] if j in HIDDEN_JOBS else ''} for j in [*BASIC_JOBS,*HIDDEN_JOBS]]
+    second_jobs=[dict(id=j,name=JOBS[j][0],description=JOBS[j][1],hidden=parent in HIDDEN_JOBS,unlocked=job_unlocked(p,j),parent=JOBS[parent][0],level=level,chapter=chapter,skill=JOB_SKILLS[j],divine=j=='concept',clue='NPC 존재 처치 (관리자도 필수)' if j=='concept' else '') for j,(parent,level,chapter) in SECOND_JOBS.items()]
     guild=MEMBERS.get(p['name'])
     counts=defaultdict(int)
     for g in MEMBERS.values():counts[g]+=1
@@ -987,6 +1049,10 @@ class Handler(BaseHTTPRequestHandler):
             if p['name'] in ARENA_BY_PLAYER and act in ('attack','magic'):
                 arena_attack(p,act=='magic')
                 return self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)})
+            if p['name'] in ARENA_BY_PLAYER and act=='heal':
+                code,msg=arena_heal(p)
+                if code!=200:return self.errorj(code,msg)
+                return self.send(200,{'ok':True,'msg':msg,'state':snapshot(p)})
             if p['name'] in ARENA_BY_PLAYER and act not in ('move','attack','magic','chat'):
                 return self.errorj(403,'아레나 대전 중에는 사용할 수 없습니다.')
             if act=='move':
