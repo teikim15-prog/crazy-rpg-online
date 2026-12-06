@@ -2,6 +2,7 @@
 // Original procedural effects, no external assets or downloads.
 window.CrazyFX=(()=>{
   const colors={novice:'#f8ca78',warrior:'#ffad50',swordsman:'#7bdfff',mage:'#bb83ff',archer:'#91f596',assassin:'#e660b8',priest:'#ffe9a0',dragonknight:'#ff6746',shadowlord:'#a48fff',chronomancer:'#6ff3ed',paladin:'#ffe35e',chaos:'#ed72ff'};
+  const advanced={berserker:'warrior',swordmaster:'swordsman',archmage:'mage',windranger:'archer',nightblade:'assassin',highpriest:'priest',dragonemperor:'dragonknight',abyssmonarch:'shadowlord',timeoverlord:'chronomancer',celestialguard:'paladin',chaossovereign:'chaos'};
   const active=[],seen=new Set(),order=[];let realm=0,lastStep=0,lastMusic=0,musicIndex=0,enabled=true,bgm=true,volume=.55,ac=null,master=null,musicGain=null,noise=null,lastSound={};
   const now=()=>performance.now(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   function unlock(){
@@ -26,7 +27,7 @@ window.CrazyFX=(()=>{
     const a=clamp(atten,.05,1);
     switch(k){
       case 'attack':burst(.16,.16*a,2300);tone(270,90,.15,.08*a,'triangle');break;
-      case 'skill':{const j=e.job;if(j==='mage'||j==='chronomancer'||j==='chaos'){tone(210,880,.28,.12*a,'triangle');tone(660,120,.36,.1*a,'triangle',.09);burst(.28,.18*a,1800,.12);}else if(j==='archer'){for(let i=0;i<3;i++)tone(1100,220,.15,.09*a,'triangle',i*.055);burst(.22,.07*a,2500);}else if(j==='priest'||j==='paladin'){[523,659,784].forEach((f,i)=>tone(f,f*1.1,.48,.1*a,'sine',i*.07));}else{burst(.3,.21*a,2000);tone(120,38,.34,.18*a,'triangle');tone(430,110,.24,.09*a,'sawtooth',.05);}break;}
+      case 'skill':{const j=advanced[e.job]||e.job;if(j==='mage'||j==='chronomancer'||j==='chaos'){tone(210,880,.28,.12*a,'triangle');tone(660,120,.36,.1*a,'triangle',.09);burst(.28,.18*a,1800,.12);}else if(j==='archer'){for(let i=0;i<3;i++)tone(1100,220,.15,.09*a,'triangle',i*.055);burst(.22,.07*a,2500);}else if(j==='priest'||j==='paladin'){[523,659,784].forEach((f,i)=>tone(f,f*1.1,.48,.1*a,'sine',i*.07));}else{burst(.3,.21*a,2000);tone(120,38,.34,.18*a,'triangle');tone(430,110,.24,.09*a,'sawtooth',.05);}break;}
       case 'hit':burst(.09,.11*a,1250);tone(e.critical?150:100,43,.14,.12*a,'triangle');break;
       case 'hurt':tone(160,48,.24,.12*a,'sawtooth');burst(.15,.08*a,850);break;
       case 'defeat':tone(330,660,.23,.09*a,'triangle');tone(620,220,.3,.07*a,'sine',.09);break;
@@ -67,14 +68,14 @@ window.CrazyFX=(()=>{
   function draw(ctx,project,t,low=false){
     for(let i=active.length-1;i>=0;i--)if(t-active[i].start>active[i].dur)active.splice(i,1);
     ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-    for(const e of active){const age=clamp((t-e.start)/e.dur,0,1),fade=1-age,p=project(e.x,e.y,0);if(!p)continue;let c=colors[e.job]||'#f9dc91',r=e.radius||100;
+    for(const e of active){const age=clamp((t-e.start)/e.dur,0,1),fade=1-age,p=project(e.x,e.y,0);if(!p)continue;const job=advanced[e.job]||e.job;let c=colors[job]||'#f9dc91',r=e.radius||100;
       if(e.kind==='attack'){ring(ctx,project,e,r*(.6+.4*age),c,8*fade+2,fade,16,e.seed+age*2,Math.PI*1.35);ring(ctx,project,e,r*(.6+.4*age),'#fff5dd',2,fade,16,e.seed+age*2,Math.PI*1.35);particles(ctx,project,e,r,c,age,fade,low?5:12);}
-      else if(e.kind==='skill'||e.kind==='bossblast'){if(e.kind==='bossblast')c='#ff624c';const rr=r*(.23+.77*age);ring(ctx,project,e,rr,c,10*fade+2,fade,6);ring(ctx,project,e,rr*.83,'#ffffff',3,fade*.9,24);ring(ctx,project,e,Math.max(5,rr*.5),c,4,fade,47);particles(ctx,project,e,r,c,age,fade,low?12:32);
-        if(!low&&['mage','chronomancer','chaos','dragonknight','archer'].includes(e.job)){for(let j=0;j<8;j++){let a=e.seed+j*Math.PI/4,xx=e.x+Math.cos(a)*rr*.7,yy=e.y+Math.sin(a)*rr*.7;line(ctx,[project(xx,yy,100*(1-age)),project(xx,yy,0)],j%2?'#fff':c,3,fade*.8);}}
+      else if(e.kind==='skill'||e.kind==='bossblast'){if(e.kind==='bossblast')c='#ff624c';const rr=r*(.23+.77*age);ring(ctx,project,e,rr,c,10*fade+2,fade,6);ring(ctx,project,e,rr*.83,'#ffffff',3,fade*.9,24);ring(ctx,project,e,Math.max(5,rr*.5),c,4,fade,47);particles(ctx,project,e,r,c,age,fade,low?12:32);if(advanced[e.job])ring(ctx,project,e,rr*.66,'#ffe1a2',5,fade,58);
+        if(!low&&['mage','chronomancer','chaos','dragonknight','archer'].includes(job)){for(let j=0;j<8;j++){let a=e.seed+j*Math.PI/4,xx=e.x+Math.cos(a)*rr*.7,yy=e.y+Math.sin(a)*rr*.7;line(ctx,[project(xx,yy,100*(1-age)),project(xx,yy,0)],j%2?'#fff':c,3,fade*.8);}}
         if(!low&&e.kind==='skill'){
-          if(['warrior','swordsman','assassin','shadowlord','novice'].includes(e.job)){for(let j=0;j<3;j++)ring(ctx,project,e,rr*(.65+j*.15),j===1?'#fff':c,5+5*fade,fade,20+j*8,e.seed+j*2.1+age*2,Math.PI*.9);}
-          if(['priest','paladin'].includes(e.job)){ring(ctx,project,e,rr*.55,'#fcffcb',4,fade,70);for(let j=0;j<4;j++){const a=j*Math.PI/2;line(ctx,[project(e.x+Math.cos(a)*rr*.7,e.y+Math.sin(a)*rr*.7,0),project(e.x+Math.cos(a)*rr*.7,e.y+Math.sin(a)*rr*.7,80*(1-age))],'#f8ffbf',4,fade);}}
-          if(e.job==='archer'){for(let j=0;j<12;j++){const a=e.seed+j*2.4,x=e.x+Math.cos(a)*rr*.8,y=e.y+Math.sin(a)*rr*.8;line(ctx,[project(x-20,y-20,130*(1-age)+20),project(x,y,0)],'#e0ffd2',2,fade);}}
+          if(['warrior','swordsman','assassin','shadowlord','novice'].includes(job)){for(let j=0;j<3;j++)ring(ctx,project,e,rr*(.65+j*.15),j===1?'#fff':c,5+5*fade,fade,20+j*8,e.seed+j*2.1+age*2,Math.PI*.9);}
+          if(['priest','paladin'].includes(job)){ring(ctx,project,e,rr*.55,'#fcffcb',4,fade,70);for(let j=0;j<4;j++){const a=j*Math.PI/2;line(ctx,[project(e.x+Math.cos(a)*rr*.7,e.y+Math.sin(a)*rr*.7,0),project(e.x+Math.cos(a)*rr*.7,e.y+Math.sin(a)*rr*.7,80*(1-age))],'#f8ffbf',4,fade);}}
+          if(job==='archer'){for(let j=0;j<12;j++){const a=e.seed+j*2.4,x=e.x+Math.cos(a)*rr*.8,y=e.y+Math.sin(a)*rr*.8;line(ctx,[project(x-20,y-20,130*(1-age)+20),project(x,y,0)],'#e0ffd2',2,fade);}}
         }
         if(e.label)text(ctx,project(e.x,e.y,75+age*40),e.label,c,18,fade);}
       else if(e.kind==='hit'||e.kind==='hurt'||e.kind==='heal'){const col=e.kind==='hurt'?'#ff766b':e.kind==='heal'?'#87ffb4':e.critical?'#ffdc66':'#fff5d5';const prefix=e.kind==='heal'?'+':e.kind==='hurt'?'-':'';particles(ctx,project,e,65,col,age,fade,low?5:13);text(ctx,project(e.x,e.y,55+age*58),prefix+e.amount,col,e.critical?23:17,Math.min(1,fade*2));if(e.kind==='heal')ring(ctx,project,e,35+age*70,col,4,fade,5);}

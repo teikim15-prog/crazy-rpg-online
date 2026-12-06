@@ -61,3 +61,7 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 ## v0.11 — Leaderboards
 - Server-authoritative global combat-power and cumulative PvP win leaderboards across both worlds, including offline players, top 100 and personal rank. Combat power weights max HP, equipped/strengthened attack and defense, job defense and skill multipliers. Infinite admin power is shown separately.
 - PvP ranks count completed player-vs-player matches only, ordered by wins, win rate, fewer losses, then draws; admin PvP results are marked. No PvP record means unranked. Shared 10-second cache, separate authenticated endpoint; no extra database requests in movement polling.
+
+## v0.12 — Duel Tiers & Second Awakening
+- Lifetime PvP wins determine tier (Bronze 0, Silver 3, Gold 10, Platinum 25, Diamond 50, Master 100, Grandmaster 200, Champion 500). Losses do not demote, NPC wins do not count. Rankings are strictly win totals; equal wins share a rank. Existing wins count immediately.
+- Eleven advanced jobs, one per first job. World 2 capital, matching first job and level 40/chapter 3 for basic classes, 60/chapter 6 for hidden classes, 80/final chapter for Chaos. Hidden prerequisite remains required. Admin bypasses unlock requirements. All existing equipment, enhancements, currency and progress are preserved; advanced classes retain parent gear compatibility and gain stronger exclusive gear. New skill multipliers, names, range, cooldowns, defense and visual effects apply to field and arena.

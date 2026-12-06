@@ -55,3 +55,13 @@
 .rank-medal{border-color:#a89c76}.rank-1{background:#3b342a;border-color:#d5b363}.rank-2{background:#293644}.rank-3{background:#352e30}
 .combat-power{color:#f3d28a;font-weight:700;font-size:14px;margin-top:8px}
 @media(max-width:480px){.rank-row{grid-template-columns:34px minmax(0,1fr) minmax(0,1fr);gap:6px;padding:8px}.rank-row small{font-size:11px}}
+
+/* v0.12 — duel divisions and second awakenings */
+.duel-tier-card{background:#172439;border:1px solid #74668e;border-radius:10px;padding:12px;margin:10px 0}
+#duelTierName{font-size:17px;font-weight:800;color:#f4e7c9}
+.tier-badge{display:inline-block;border:1px solid currentColor;border-radius:5px;padding:3px 7px;font-weight:700;font-size:12px;margin:3px 3px 0 0;white-space:nowrap}
+.tier-bronze{color:#d79b73}.tier-silver{color:#c3d6e2}.tier-gold{color:#ffe07a}.tier-platinum{color:#83e6c8}.tier-diamond{color:#96ccff}.tier-master{color:#c6a2ff}.tier-grandmaster{color:#ff9eab}.tier-champion{color:#ffe68b;background:#533346}
+.tier-path{display:flex;flex-wrap:wrap;gap:4px}.tier-path .tier-badge{opacity:.7}.tier-path .current-tier{opacity:1;box-shadow:0 0 0 2px #d8c4ff55}
+.tier-progress{height:8px;background:#0b1421;border-radius:9px;margin:12px 0 5px;overflow:hidden}.tier-progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#bda5ff,#ffdf83);border-radius:9px;transition:width .3s}
+#duelTierNext{font-size:13px;color:#c4d2e3;margin:7px 0}
+.second-job-grid{grid-template-columns:repeat(auto-fit,minmax(175px,1fr))}.second-job-card{border-color:#8d6aab;background:linear-gradient(135deg,#28203b,#151c31)}.second-job-card strong{color:#f2cbff}.job-requirement{color:#e7cf9b!important}
