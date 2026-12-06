@@ -86,3 +86,5 @@
 .invite-promo{margin-top:16px;padding:14px;border:1px solid #7f6ca7;border-radius:12px;background:#202a40}
 .invite-promo strong{color:#e8d1ff}.invite-promo p{font-size:13px;margin:7px 0}.invite-promo button{border-color:#a291cf}
 @media(max-width:540px){.world-destinations{grid-template-columns:1fr}}
+
+#arenaMusic{font-size:12px;color:#f8d49d;flex-basis:100%}

@@ -47,6 +47,7 @@ with db() as c:
     c.execute('CREATE TABLE IF NOT EXISTS game_announcements (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, author TEXT NOT NULL, published_at REAL NOT NULL)')
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v015','log','v0.15 · 월드 3 오픈','월드 3 천상의 경계가 열렸습니다! 월드 2 메인 스토리 완결 후 포탈로 진입하세요. 신규 NPC 11명, 스토리 10장, 업데이트 알림 및 예고/패치노트 게시판 추가. 기존 직업과 데이터는 모두 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v016','log','v0.16 · 월드 순간이동','대륙 지도 바로 아래에서 월드 1·2·3으로 순간이동하세요! 해금한 월드는 어디서나 무료로 이동할 수 있습니다. 기존 스토리 해금 조건과 모든 캐릭터 데이터는 유지됩니다. 결투 중 이동은 제한됩니다. 친구 초대 및 게임 공유 기능도 추가되었습니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v017','log','v0.17 · 결투 OST','신의 심판과 존재의 종말, 두 오리지널 OST가 모든 PvP 및 NPC 결투에서 랜덤으로 재생됩니다. 결투가 끝나면 기존 필드 배경음으로 돌아갑니다.','SYSTEM',time.time()))
     ANNOUNCEMENTS.extend(dict(row) for row in c.execute('SELECT * FROM game_announcements ORDER BY published_at DESC,id DESC LIMIT 50').fetchall())
     c.execute('CREATE INDEX IF NOT EXISTS friend_messages_pair ON friend_messages(sender,receiver,sent_at)')
     for r in c.execute('SELECT sender,receiver,status FROM friendships').fetchall(): FRIENDS[(r['sender'],r['receiver'])]=r['status']
@@ -700,7 +701,7 @@ def arena_player(q,x):
 def npc_arena_start(p,n):
     t=time.monotonic();aid=secrets.token_hex(8);name=p['name'];bot='@npc:'+n['id']
     r=rank_info(n['rank']);f=arena_player(p,240.);g=dict(name=n['name']+' [NPC]',npc=True,x=720.,y=300.,hp=n['maxhp'],maxhp=n['maxhp'],job=n['job'],level=n['level'],admin=False,atk=n['atk']+r['atk'],defense=n['defense']+r['defense'],weapon_rank=r['grade'],armor_rank=r['grade'],gear_weapon_color=r['color'],gear_armor_color=r['color'],swing=0,skill=0,guard=0,skill_cd=t+7,attack_cd=0)
-    ARENAS[aid]=dict(id=aid,npc_id=n['id'],npc_key=bot,start=t+3,end=t+93,fighters={name:f,bot:g},events=deque(maxlen=12),seq=0)
+    ARENAS[aid]=dict(id=aid,npc_id=n['id'],npc_key=bot,start=t+3,end=t+93,fighters={name:f,bot:g},events=deque(maxlen=12),seq=0,music=random.choice(('divine-judgment','end-of-existence')))
     if n.get('divine'):
         ARENAS[aid].update(divine=True,end=float('inf'),next_blast=t+7,warning=None,exposed_until=0,weak_charges=0,heal_cd=0)
     ARENA_BY_PLAYER[name]=aid;p['arena_result']='';p['dx']=p['dy']=0;p['move']=0;say(p,n['name']+'와 결투! 3초 후 시작!'+(' · 물약 허용 · 실제 처치만 승리' if n.get('divine') else ''))
@@ -721,7 +722,7 @@ def arena_status(p):
             'incoming':[x for (x,y),expiry in DUEL_REQUESTS.items() if y==n and expiry>t],
             'outgoing':[y for (x,y),expiry in DUEL_REQUESTS.items() if x==n and expiry>t],'match':None}
     if a:
-        result['match']={'id':aid,'npc':bool(a.get('npc_id')),'remaining':None if a.get('divine') else max(0,round(a['end']-t,1)),'divine':bool(a.get('divine')),'healing_allowed':bool(a.get('divine')),'warning':a.get('warning'),'exposed':max(0,round(a.get('exposed_until',0)-t,1)) if a.get('weak_charges',0) else 0,'heal_cd':max(0,round(a.get('heal_cd',0)-t,1)),'countdown':max(0,round(a['start']-t,1)),
+        result['match']={'id':aid,'music':a['music'],'npc':bool(a.get('npc_id')),'remaining':None if a.get('divine') else max(0,round(a['end']-t,1)),'divine':bool(a.get('divine')),'healing_allowed':bool(a.get('divine')),'warning':a.get('warning'),'exposed':max(0,round(a.get('exposed_until',0)-t,1)) if a.get('weak_charges',0) else 0,'heal_cd':max(0,round(a.get('heal_cd',0)-t,1)),'countdown':max(0,round(a['start']-t,1)),
             'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','defense','gear_weapon_color','gear_armor_color','weapon_rank','armor_rank','npc')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
             'events':list(a['events'])}
     return result
@@ -789,7 +790,7 @@ def arena_action(p,act,target=None):
         # Snapshot actual character build; arena HP and cooldowns cannot alter the overworld.
         fighters[q['name']]=dict(name=q['name'],x=240. if i==0 else 720.,y=300.,hp=q['maxhp'],maxhp=q['maxhp'],job=q['job'],level=q['level'],admin=admin(q),atk=q['atk']+gear_bonus(q,'weapon'),defense=2*q['armor']+gear_bonus(q,'armor'),weapon_rank=item_info(q['equipped']['weapon'])['grade'],armor_rank=item_info(q['equipped']['armor'])['grade'],swing=0,skill=0,guard=0,skill_cd=0,attack_cd=0)|gear_appearance(q)
         ARENA_BY_PLAYER[q['name']]=aid;q['arena_result']='';q['dx']=q['dy']=0;q['move']=0;say(q,'아레나 입장! 3초 후 대전 시작!')
-    ARENAS[aid]=dict(id=aid,start=t+3,end=t+93,fighters=fighters,events=deque(maxlen=12),seq=0)
+    ARENAS[aid]=dict(id=aid,start=t+3,end=t+93,fighters=fighters,events=deque(maxlen=12),seq=0,music=random.choice(('divine-judgment','end-of-existence')))
     return 200,p['msg']
 
 def arena_attack(p,magic=False):
@@ -1016,7 +1017,7 @@ def snapshot(p):
 class Handler(BaseHTTPRequestHandler):
     def send(self,status,data,ctype='application/json; charset=utf-8',cookie=None):
         if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode()
-        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','public, max-age=86400' if ctype=='audio/mpeg' else 'no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
         if cookie:self.send_header('Set-Cookie',cookie)
         self.end_headers();self.wfile.write(data)
     def errorj(self,code,msg): self.send(code,{'error':msg})
@@ -1112,7 +1113,7 @@ class Handler(BaseHTTPRequestHandler):
                 if p:self.send(200,snapshot(p))
                 else:self.errorj(401,'로그인해 주세요.')
             return
-        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/world3d.js':('world3d.js','text/javascript; charset=utf-8'),'/effects.js':('effects.js','text/javascript; charset=utf-8')}
+        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/world3d.js':('world3d.js','text/javascript; charset=utf-8'),'/effects.js':('effects.js','text/javascript; charset=utf-8'),'/music/divine-judgment.mp3':('divine-judgment.mp3','audio/mpeg'),'/music/end-of-existence.mp3':('end-of-existence.mp3','audio/mpeg')}
         if path in files:
             name,typ=files[path];self.send(200,(ROOT/'static'/name).read_bytes(),typ)
         else:self.errorj(404,'페이지 없음')

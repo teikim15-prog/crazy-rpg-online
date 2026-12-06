@@ -81,3 +81,6 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 ## v0.16 — World Teleport & Invites
 - Atlas world selector under the map: free direct teleport to the capital of any unlocked world, from any location outside a duel. Existing story gates and physical portals remain available. All character data is retained. Server validates destinations and blocks arena travel.
 - Public landing page and in-game friend invite buttons share a promotional message and canonical game URL using native sharing or clipboard, with a copy fallback. Public page metadata describes the game for link previews.
+
+## v0.17 — Arena OST
+- Two original orchestral compositions randomly selected once per PvP or NPC duel by the server (same song for both players), looped during the match and stopped when the match ends. Existing field background music resumes. Audio volume and music/master mute controls apply to both soundtrack types. The MP3 files load only on demand; original procedural field music remains the fallback.
