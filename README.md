@@ -77,3 +77,7 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 ## v0.15 — World 3: Celestial Frontier
 - Complete World 2 story to access World 3 at the capital portal. Return to Worlds 1/2 via adjacent portals. All character data and jobs stay intact. Ten new story chapters with stronger creatures and final boss, eleven new named NPCs with repeatable quests and duels, higher-tier rewards.
 - System settings: persistent opt-in/out in-game update notifications, cached unread count, separate announcement feed, and read receipts. Only the exact authenticated accounts 태이 and 태이부계 may publish previews or patch logs. Announcements persist in the database; no notifications outside the game.
+
+## v0.16 — World Teleport & Invites
+- Atlas world selector under the map: free direct teleport to the capital of any unlocked world, from any location outside a duel. Existing story gates and physical portals remain available. All character data is retained. Server validates destinations and blocks arena travel.
+- Public landing page and in-game friend invite buttons share a promotional message and canonical game URL using native sharing or clipboard, with a copy fallback. Public page metadata describes the game for link previews.

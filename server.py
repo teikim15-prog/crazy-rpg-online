@@ -46,6 +46,7 @@ with db() as c:
     c.execute('CREATE TABLE IF NOT EXISTS friend_messages (id TEXT PRIMARY KEY, sender TEXT NOT NULL REFERENCES users(name), receiver TEXT NOT NULL REFERENCES users(name), body TEXT NOT NULL, sent_at REAL NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS game_announcements (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, author TEXT NOT NULL, published_at REAL NOT NULL)')
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v015','log','v0.15 · 월드 3 오픈','월드 3 천상의 경계가 열렸습니다! 월드 2 메인 스토리 완결 후 포탈로 진입하세요. 신규 NPC 11명, 스토리 10장, 업데이트 알림 및 예고/패치노트 게시판 추가. 기존 직업과 데이터는 모두 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v016','log','v0.16 · 월드 순간이동','대륙 지도 바로 아래에서 월드 1·2·3으로 순간이동하세요! 해금한 월드는 어디서나 무료로 이동할 수 있습니다. 기존 스토리 해금 조건과 모든 캐릭터 데이터는 유지됩니다. 결투 중 이동은 제한됩니다. 친구 초대 및 게임 공유 기능도 추가되었습니다.','SYSTEM',time.time()))
     ANNOUNCEMENTS.extend(dict(row) for row in c.execute('SELECT * FROM game_announcements ORDER BY published_at DESC,id DESC LIMIT 50').fetchall())
     c.execute('CREATE INDEX IF NOT EXISTS friend_messages_pair ON friend_messages(sender,receiver,sent_at)')
     for r in c.execute('SELECT sender,receiver,status FROM friendships').fetchall(): FRIENDS[(r['sender'],r['receiver'])]=r['status']
@@ -456,6 +457,23 @@ def portal_options(p):
         options.append(dict(destination=realm+1,enabled=p[key]>=len(quests) or (realm==2 and p['realm3_unlocked']),requirement=f'월드 {realm} 메인 스토리 완결'))
     if realm>1:options.append(dict(destination=realm-1,enabled=True,requirement=''))
     return options
+def world_travel_options(p):
+    unlocked2=p['realm2_unlocked'] or p['realm']>=2 or p['quest']>=len(QUESTS)
+    unlocked3=p['realm3_unlocked'] or p['realm']==3 or (unlocked2 and p['quest2']>=len(QUESTS2))
+    return [dict(destination=r,name=REALM_NAMES[r],enabled=bool(unlocked),current=p['realm']==r,requirement='' if unlocked else f'월드 {r-1} 메인 스토리 완결') for r,unlocked in ((1,True),(2,unlocked2),(3,unlocked3))]
+def world_travel(p,destination):
+    if p['name'] in ARENA_BY_PLAYER:return 403,'결투 중에는 월드 이동을 할 수 없습니다.'
+    if type(destination) is not int or destination not in REALMS:return 400,'이동할 월드를 선택하세요.'
+    dest=next(x for x in world_travel_options(p) if x['destination']==destination)
+    if not dest['enabled']:return 403,dest['requirement']+' 후 이동할 수 있습니다.'
+    if dest['current']:return 400,'이미 해당 월드에 있습니다.'
+    return arrive_world(p,destination)
+def arrive_world(p,destination):
+    if destination>=2 or p['realm']>=2:p['realm2_unlocked']=True
+    if destination==3 or p['realm']==3:p['realm3_unlocked']=True
+    p.update(realm=destination,x=3200,y=2000,dx=0,dy=0,move=0)
+    effect('portal',p,actor=p['name']);say(p,f'월드 {destination} · {REALM_NAMES[destination]}에 도착했습니다!');save(p)
+    return 200,p['msg']
 def portal_ready(p):return any(x['enabled'] for x in portal_options(p))
 def portal_info(p):
     options=portal_options(p);primary=next((x for x in options if x['enabled']),options[0])
@@ -467,12 +485,8 @@ def portal_travel(p,destination=None):
     dest=next((x for x in options if x['destination']==destination),None)
     if not dest or not dest['enabled']:return 403,'이전 월드 스토리를 완료해야 포탈이 열립니다.'
     if not portal_at(p):return 400,'수도의 차원 포탈 가까이 이동하세요.'
-    p['realm']=destination
-    if destination>=2:p['realm2_unlocked']=True
-    if destination==3:p['realm3_unlocked']=True
-    p.update(x=3200,y=2000,dx=0,dy=0,move=0,travel_cd=0,return_cd=0)
-    effect('portal',p,actor=p['name']);say(p,f'월드 {destination} · {REALM_NAMES[destination]}에 도착했습니다!');save(p)
-    return 200,p['msg']
+    p.update(travel_cd=0,return_cd=0)
+    return arrive_world(p,destination)
 def portal_at(p):return math.hypot(p['x']-3200,p['y']-1850)<=135
 def active(t): return [p for p in WORLD.values() if t-p['last']<12]
 def level_up(p):
@@ -996,7 +1010,7 @@ def snapshot(p):
     guild=MEMBERS.get(p['name'])
     counts=defaultdict(int)
     for g in MEMBERS.values():counts[g]+=1
-    return dict(announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':REALM_NAMES[p['realm']],'portal':portal_info(p),'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,second_jobs=second_jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
+    return dict(announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':REALM_NAMES[p['realm']],'portal':portal_info(p),'destinations':world_travel_options(p),'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,second_jobs=second_jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1197,6 +1211,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not admin(p) and p[key]<regions.index(r)-1:return self.errorj(403,'스토리를 진행하면 열리는 지역입니다.')
                 if t<p['travel_cd']:return self.errorj(429,'이동 대기 중입니다. 잠시 후 다시 시도하세요.')
                 p['x'],p['y']=r[2],r[3];p['dx']=p['dy']=0;p['move']=0;p['travel_cd']=t+5;effect('portal',p,actor=p['name']);say(p,r[1]+'에 도착했습니다!');save(p)
+            elif act=='world_travel':
+                code,msg=world_travel(p,d.get('destination'))
+                if code!=200:return self.errorj(code,msg)
             elif act=='portal':
                 code,msg=portal_travel(p,d.get('destination'))
                 if code!=200:return self.errorj(code,msg)
@@ -1215,7 +1232,7 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(body,str) and body.strip() and t-p['chat']>=1:
                     p['chat']=t;addchat(p['name'],body.strip()[:160])
             else:return self.errorj(400,'알 수 없는 행동')
-            self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)} if act in ('attack','magic') and p['name'] in ARENA_BY_PLAYER or act in ('sword','armor','potion','guild_create','guild_join','guild_leave','return_town','travel','portal','job','gear_buy','gear_equip') else {'ok':True,'msg':p['msg'],'effects':visible_effects(p)})
+            self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)} if act in ('attack','magic') and p['name'] in ARENA_BY_PLAYER or act in ('sword','armor','potion','guild_create','guild_join','guild_leave','return_town','travel','world_travel','portal','job','gear_buy','gear_equip') else {'ok':True,'msg':p['msg'],'effects':visible_effects(p)})
     def log_message(self,fmt,*args):
         if not self.path.startswith(('/api/','/auth/google')):super().log_message(fmt,*args)
 
