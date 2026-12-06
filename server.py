@@ -52,6 +52,18 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v019','log','v0.19 · 게임 설명서','로그인 화면과 게임 메뉴에서 설명서를 열어 조작법, 전직, 월드 이동, 스킬, 장비, NPC, PvP 및 문제 해결 방법을 검색하고 현재 전직 조건을 점검할 수 있습니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v020','log','v0.20 · 월드 그래픽 리뉴얼','월드 1 난리 대륙은 자연과 중세 마을, 월드 2 각성의 이계는 보랏빛 수정과 마법 첨탑, 월드 3 천상의 경계는 황금 신전과 하늘빛 수정으로 새롭게 단장했습니다. 2D 호환 모드도 월드별로 달라집니다. 기존 스토리, 이동 조건, 능력치와 캐릭터 데이터는 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v021','log','v0.21 · 지역별 테마 리뉴얼','월드 2·3의 사냥 지역 20곳마다 고유한 지형 색, 장식 모델, 지면 패턴, 하늘과 안개 색이 적용됩니다. 빙궁, 화산, 사막, 숲, 유적, 성전, 공허, 시간의 궁전 등 각 지역을 탐험해 보세요. 2D 호환 모드도 반영되며 기존 진행과 캐릭터 데이터는 그대로 유지됩니다.','SYSTEM',time.time()))
+    # One-time owner-authorized retirement: never delete a newly registered account on restart.
+    c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
+    migration='retire-qualitytest-1205-20261206'
+    claimed=c.execute('INSERT INTO maintenance_migrations(id,applied_at) VALUES(?,?) ON CONFLICT(id) DO NOTHING',(migration,time.time())).rowcount
+    if claimed:
+        target='QualityTest_1205'
+        # The account was verified to have no dependencies. Fail safely if that changes.
+        dependencies=c.execute('SELECT (SELECT COUNT(*) FROM google_accounts WHERE name=?) + (SELECT COUNT(*) FROM guilds WHERE owner=?) + (SELECT COUNT(*) FROM guild_members WHERE player=?) + (SELECT COUNT(*) FROM friendships WHERE sender=? OR receiver=?) + (SELECT COUNT(*) FROM friend_messages WHERE sender=? OR receiver=?) AS total',(target,)*7).fetchone()['total']
+        if dependencies==0:
+            c.execute('DELETE FROM users WHERE name=?',(target,))
+        else:
+            print('Test account retirement skipped: linked records exist.',flush=True)
     ANNOUNCEMENTS.extend(dict(row) for row in c.execute('SELECT * FROM game_announcements ORDER BY published_at DESC,id DESC LIMIT 50').fetchall())
     c.execute('CREATE INDEX IF NOT EXISTS friend_messages_pair ON friend_messages(sender,receiver,sent_at)')
     for r in c.execute('SELECT sender,receiver,status FROM friendships').fetchall(): FRIENDS[(r['sender'],r['receiver'])]=r['status']
