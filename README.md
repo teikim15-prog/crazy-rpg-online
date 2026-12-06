@@ -84,3 +84,8 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 
 ## v0.17 — Arena OST
 - Two original orchestral compositions randomly selected once per PvP or NPC duel by the server (same song for both players), looped during the match and stopped when the match ends. Existing field background music resumes. Audio volume and music/master mute controls apply to both soundtrack types. The MP3 files load only on demand; original procedural field music remains the fallback.
+
+## v0.18 — Skill awakening
+- 50 learnable class skills, including double/triple arrows, multi-hit attacks, healing and area attacks; 3 equip slots (1–3), independent cooldowns, original Q skill retained.
+- Top hidden ranker skill: 권능 말소, unlocked at 100 PvP wins. 8 seconds of lower-skill suppression and at least 35% max HP damage in ordinary duels; administrators are immune, equivalent ranker skills remain usable, divine challenge AoE and actual KO requirements remain intact.
+- Learned skills and slots are persisted, with job compatibility enforced by the server in both field and arena.

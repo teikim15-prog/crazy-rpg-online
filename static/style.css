@@ -88,3 +88,12 @@
 @media(max-width:540px){.world-destinations{grid-template-columns:1fr}}
 
 #arenaMusic{font-size:12px;color:#f8d49d;flex-basis:100%}
+
+/* v0.18 learned skills */
+.skill-bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+.skill-bar button{flex:1 1 110px;min-width:0;overflow-wrap:anywhere}
+.skill-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.skill-card{border:1px solid #43536e;background:#182337;border-radius:12px;padding:14px;min-width:0}
+.skill-card h4{margin:6px 0;color:#f4e7cd}.skill-card p{font-size:.88rem;margin:8px 0;line-height:1.5}.skill-card small{color:#9fb5d9}
+.skill-card.ranker-card,.ranker-skill{border:1px solid #d4a5ff;background:linear-gradient(130deg,#392450,#1b2340);color:#f4d7ff}
+#skillSilence{color:#ff8ca3;font-weight:bold}
