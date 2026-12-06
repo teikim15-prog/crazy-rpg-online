@@ -73,3 +73,7 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 ## v0.14 — Progressive Enhancements
 - On current enhancement level n, next weapon gain is 12+4n base attack, next armor gain is 25+8n max HP (and current HP), same existing prices. The shop displays exact server-calculated prices and gains.
 - Existing enhancement progress is migrated once: only add the difference versus former flat gains, including offline leaderboard calculations. Existing gear grades, gold, class modifiers and free-shop privileges remain unchanged.
+
+## v0.15 — World 3: Celestial Frontier
+- Complete World 2 story to access World 3 at the capital portal. Return to Worlds 1/2 via adjacent portals. All character data and jobs stay intact. Ten new story chapters with stronger creatures and final boss, eleven new named NPCs with repeatable quests and duels, higher-tier rewards.
+- System settings: persistent opt-in/out in-game update notifications, cached unread count, separate announcement feed, and read receipts. Only the exact authenticated accounts 태이 and 태이부계 may publish previews or patch logs. Announcements persist in the database; no notifications outside the game.
