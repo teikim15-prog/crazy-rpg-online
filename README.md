@@ -115,3 +115,8 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - Free persistent cosmetic choices for body, skin, hair style and color, eyes and cloak; server-validated and shared across realms and arena. No stat changes.
 - Proportional humanoid mesh, detailed plate armor, facial features and hair. GPU preview, cached software-projected sprite fallback.
 - Capital landmarks and terrain detail, cheaper shader noise, byte-budgeted pose cache and automatic quality adjustment.
+
+## v0.24 — Stat points & transcendence
+- Three points per earned level (retroactive). Strength +5 base attack, intelligence +8 skill base attack for designated class families, health +25 max HP, defense +4.
+- Fatebreaker and Concept use unified Concept (+5 attack and +8 skill attack). On transcendence, physical/intelligence points merge; unavailable points are refunded on normal job change, preserving earned point budget.
+- All class equipment and skills for transcendent classes, except admin-only gear and still-gated ranking powers. Per-job combat advantages improved; stats shared by field/NPC/PvP and leaderboard.

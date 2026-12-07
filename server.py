@@ -54,6 +54,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v021','log','v0.21 · 지역별 테마 리뉴얼','월드 2·3의 사냥 지역 20곳마다 고유한 지형 색, 장식 모델, 지면 패턴, 하늘과 안개 색이 적용됩니다. 빙궁, 화산, 사막, 숲, 유적, 성전, 공허, 시간의 궁전 등 각 지역을 탐험해 보세요. 2D 호환 모드도 반영되며 기존 진행과 캐릭터 데이터는 그대로 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v022','log','v0.22 · 3D 콜로세움 & PvP 최적화','PvP 및 NPC 결투 아레나를 웅장한 3D 콜로세움으로 리뉴얼했습니다. 석조 기둥, 아치형 관중석, 황금 문양, 입체 캐릭터·장비·스킬 이펙트와 신·존재 전용 초월의 전당이 추가되었습니다. 전투 중 이동 보간, 자동 그래픽 최적화, 동기화 데이터 경량화(로컬 테스트 기준 약 92% 감소)를 적용하고 결투 종료 시 화면 무한 반복 오류를 수정했습니다. 기존 능력치, 장비, 결투 기록, OST와 결투 규칙은 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v023','log','v0.23 · 캐릭터 외형 커스터마이징 & 월드 리뉴얼','무료 외형 변경을 추가했습니다. 체형·피부색·헤어스타일·머리색·눈동자·망토를 선택하고 미리보기 후 저장하세요. 모든 월드 및 결투에서 외형이 공유되며 스탯과 장비는 변하지 않습니다. 비례를 개선한 3D 인체, 얼굴·갑옷 디테일, 월드별 웅장한 건축물과 원경, 자동 그래픽 최적화가 적용됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v024','log','v0.24 · 스탯 포인트 & 초월 직업 강화','레벨당 3 스탯 포인트 지급! 기존 레벨 소급 지급. 힘(+5 기본 공격력), 지능(+8 스킬 공격력, 지정 직업 계열), 건강(+25 최대 HP), 방어력(+4 방어력)을 배분하세요. 운명을 거스르는 자와 개념은 개념 스탯 하나로 힘·지능 효과를 동시에 받으며 모든 일반 직업 계열 스킬·장비를 활용할 수 있습니다(관리자 장비와 권능 말소 해금 조건 유지). PvE/PvP/NPC 결투·전투력 랭킹에 모두 연동됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -134,7 +135,7 @@ def appearance_action(p,value):
     p['appearance']=dict(value);save(p);say(p,'외형 저장 완료! 다른 모험가에게도 적용됩니다.')
     return 200,p['msg']
 
-def default(name): return dict(name=name,appearance=dict(APPEARANCE_DEFAULT),x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,enhancement_version=2,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,quest3=0,quest3_kills=0,realm3_unlocked=False,update_alerts=True,announcement_seen=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},learned_skills=[],skill_slots=[None,None,None],inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
+def default(name): return dict(name=name,stat_alloc={'strength':0,'intelligence':0,'concept':0,'health':0,'defense':0},appearance=dict(APPEARANCE_DEFAULT),x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,enhancement_version=2,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,quest3=0,quest3_kills=0,realm3_unlocked=False,update_alerts=True,announcement_seen=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},learned_skills=[],skill_slots=[None,None,None],inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
 def migrate_enhancement(p,old_version):
     if old_version>=2:return False
     # Old accounts already include the original flat gains; add only the difference.
@@ -342,12 +343,55 @@ JOBS.update({
  'celestialguard':('천상의 수호자', '최상급 방어와 회복 · 천상의 성역', 2.35, 7.5, 175, 355, 3.9, 0.38, 0.4),
  'chaossovereign':('혼돈의 지배자', '혼돈의 광역 파괴와 회복 · 태초의 종말', 3.65, 12.5, 245, 490, 2.9, 0.44, 0.2),
 })
-JOBS.update({'fatebreaker':('운명을 거스르는 자','신의 운명을 끊는 초월 직업 · 운명 절단',4.5,16,260,490,2.7,.38,.25),'concept':('개념','존재의 법칙을 지배하는 초월 직업 · 개념 붕괴',7.0,26,320,560,2.1,.25,.35)})
+JOBS.update({'fatebreaker':('운명을 거스르는 자','모든 직업의 장점을 계승 · 운명 절단',4.5,16,320,560,2.1,.30,.40),'concept':('개념','모든 직업의 장점을 초월 · 개념 붕괴',7.0,26,380,640,1.7,.20,.50)})
 JOB_SKILLS.update({'fatebreaker':'운명 절단','concept':'개념 붕괴'})
 HIDDEN_JOBS['fatebreaker']=('NPC 신 처치 (관리자도 필수)',lambda p: p['npc_duels'].get('2:god',0)>0)
 JOB_SKILLS.update({'berserker':'대지 분쇄','swordmaster':'천공검무','archmage':'별빛 대폭발','windranger':'폭풍의 화살','nightblade':'월영 난무','highpriest':'천상의 축복','dragonemperor':'용왕의 격노','abyssmonarch':'심연 멸절','timeoverlord':'시간 붕괴','celestialguard':'천상의 성역','chaossovereign':'태초의 종말'})
 def base_job(j):return SECOND_JOBS[j][0] if j in SECOND_JOBS else j
 def admin(p): return bool(ADMIN_NAME and p['name']==ADMIN_NAME)
+TRANSCENDENT_JOBS=frozenset(('fatebreaker','concept'))
+INTELLIGENCE_JOBS=frozenset(('mage','archer','priest','chronomancer','chaos'))
+STAT_GAINS={'strength':5,'intelligence':8,'concept':0,'health':25,'defense':4}
+STAT_LABELS={'strength':'힘','intelligence':'지능','concept':'개념','health':'건강','defense':'방어력'}
+def stat_keys(job):
+    if job in TRANSCENDENT_JOBS:return ('concept','health','defense')
+    return ('strength','intelligence','health','defense') if base_job(job) in INTELLIGENCE_JOBS else ('strength','health','defense')
+def stat_alloc(p):
+    return p.get('stat_alloc',{})
+def stat_value(p,k):
+    return stat_alloc(p).get(k,0)
+def stat_total(p):
+    return max(0,(p['level']-1)*3)
+def stat_remaining(p):
+    return max(0,stat_total(p)-sum(stat_alloc(p).values()))
+def normal_attack_base(p):
+    return p['atk']+gear_bonus(p,'weapon')+5*(stat_value(p,'strength')+stat_value(p,'concept'))
+def skill_attack_base(p):
+    return normal_attack_base(p)+8*(stat_value(p,'intelligence')+stat_value(p,'concept'))
+def total_defense(p):
+    return 2*p['armor']+gear_bonus(p,'armor')+4*stat_value(p,'defense')
+def stat_status(p):
+    return dict(total=None if admin(p) else stat_total(p),remaining=None if admin(p) else stat_remaining(p),allocated=dict(stat_alloc(p)),allowed=list(stat_keys(p['job'])),admin=admin(p),transcendent=p['job'] in TRANSCENDENT_JOBS,normal=int(normal_attack_base(p)*job_config(p)[2]),skill=int(skill_attack_base(p)*job_config(p)[3]),defense=total_defense(p),maxhp=p['maxhp'])
+def stat_reconcile_job(p,old_job):
+    a=p['stat_alloc'];job=p['job']
+    if job in TRANSCENDENT_JOBS:
+        a['concept']+=a['strength']+a['intelligence'];a['strength']=a['intelligence']=0
+    else:
+        # A unified concept point cannot become two independently funded points.
+        # Return concept and unavailable intelligence points to the unspent pool.
+        a['concept']=0
+        if 'intelligence' not in stat_keys(job):a['intelligence']=0
+def stat_allocate(p,values):
+    if admin(p):return 403,'관리자 무한 능력치에는 스탯 배분이 필요하지 않습니다.'
+    if not isinstance(values,dict) or not values or any(k not in stat_keys(p['job']) or type(v) is not int or v<=0 for k,v in values.items()):
+        return 400,'현재 직업에서 사용할 수 있는 양의 정수 스탯만 배분하세요.'
+    spent=sum(values.values())
+    if spent>stat_remaining(p):return 400,'남은 스탯 포인트가 부족합니다.'
+    for k,v in values.items():p['stat_alloc'][k]+=v
+    hp=values.get('health',0)*STAT_GAINS['health'];p['maxhp']+=hp;p['hp']=min(p['maxhp'],p['hp']+hp)
+    say(p,f'스탯 {spent:,}포인트 배분 완료! 남은 포인트 {stat_remaining(p):,}');save(p)
+    return 200,p['msg']
+
 # Learnable combat skills. Q remains the original signature move.
 SKILL_PATTERNS={
  'double':(2,0.72,1.0,4,0,False,'2연속 공격'),
@@ -395,7 +439,7 @@ for family,moves in SKILL_NAMES.items():
         SKILLS[family+str(i+1)]=dict(id=family+str(i+1),name=name,job=family,rank='초월' if family in ('fatebreaker','concept') else '히든' if hidden else '고급' if advanced else '일반',kind=kind,hits=count,mult=mult,reach=reach,cd=cd,heal=heal,arrow=arrow,description=desc,level=start+10*i,cost=(start+10*i)*20,wins=0)
 SKILLS['authority_null']=dict(id='authority_null',name='권능 말소',job=None,rank='최상위 히든 · 랭커',kind='authority',hits=1,mult=3,reach=1.5,cd=30,heal=0,arrow=False,description='적 권능 8초 봉인 · 일반 결투 상대 최대 HP 35% 이상 피해 · 관리자 면역 · 동급 권능 및 초월 시련 광역기 예외',level=0,cost=0,wins=100)
 def compatible_skill(p,s):
-    return s['job'] is None or s['job']=='novice' or s['job'] in (p['job'],base_job(p['job']))
+    return s['job'] is None or s['job']=='novice' or s['job'] in (p['job'],base_job(p['job'])) or (p['job'] in TRANSCENDENT_JOBS and s['job'] not in TRANSCENDENT_JOBS)
 def skill_available(p,s):
     return compatible_skill(p,s) and (admin(p) or p['level']>=s['level']) and p['pvp_wins']>=s['wins']
 def equipped_skills(p):
@@ -482,6 +526,7 @@ def item_info(item):
     return dict(id=item,slot=slot,family=family,rank=rank,grade=r['grade'],color=r['color'],name=f[1 if slot=='weapon' else 2],bonus=bonus,price=r['price']*f[3]//100)
 def equip_families(p):
     families={'common',p['job'],base_job(p['job'])}&FAMILIES.keys()
+    if p['job'] in TRANSCENDENT_JOBS:families.update(k for k in FAMILIES if k not in ('admin','concept','fatebreaker'))
     if admin(p):families.add('admin')
     return families
 def can_equip(p,item):
@@ -563,7 +608,7 @@ def change_job(p,j):
     if p['realm']!=2 or not in_town(p):return 403,'월드 2 왕도에서 전직할 수 있습니다.'
     if not isinstance(j,str) or not job_unlocked(p,j):return 403,'아직 해금하지 못한 직업입니다.'
     if p['job']==j:return 400,'이미 해당 직업입니다.'
-    p['job']=j
+    old_job=p['job'];p['job']=j;stat_reconcile_job(p,old_job)
     p['skill_slots']=equipped_skills(p)
     normalize_gear(p)
     # Retain existing skill cooldown rather than using job changes to reset it.
@@ -630,7 +675,7 @@ def quest_progress(p,m):
     return False
 def damage(p,amount):
     if admin(p):p['hp']=p['maxhp'];return
-    before=p['hp'];p['hp']=max(0,p['hp']-max(1,int(amount*job_config(p)[7])-2*p['armor']-gear_bonus(p,'armor')));effect('hurt',p,actor=p['name'],amount=before-p['hp'])
+    before=p['hp'];p['hp']=max(0,p['hp']-max(1,int(amount*job_config(p)[7])-total_defense(p)));effect('hurt',p,actor=p['name'],amount=before-p['hp'])
     if p['hp']==0:
         p['x'],p['y'],p['hp']=3200,2000,p['maxhp'];p['gold']=int(p['gold']*.9);effect('portal',p,actor=p['name']);say(p,'기절! 마을에서 부활했습니다. 골드 10% 감소.');save(p)
 def fight(p,magic=False,sid=None):
@@ -640,7 +685,7 @@ def fight(p,magic=False,sid=None):
     if t<(cds.get(sid,0) if spec else p[key]):return 400,'재사용 대기 중입니다.'
     if p['realm']>=2 and p['job']=='novice':say(p,'왕도에서 먼저 전직하세요!');return 403,p['msg']
     reach=job[5]*spec['reach'] if spec else job[5] if magic else job[4]
-    cooldown=spec['cd'] if spec and not admin(p) else job[6] if magic and not spec and not admin(p) else .32 if base_job(p['job']) in ('swordsman','assassin','shadowlord') else .45
+    cooldown=spec['cd'] if spec and not admin(p) else job[6] if magic and not spec and not admin(p) else .27 if p['job'] in TRANSCENDENT_JOBS else .32 if base_job(p['job']) in ('swordsman','assassin','shadowlord') else .45
     if spec:cds[sid]=t+cooldown
     else:p[key]=t+cooldown
     p['hit']=t+.25
@@ -660,7 +705,7 @@ def fight(p,magic=False,sid=None):
         m['hitters'].add(p['name'])
         for _ in range(spec['hits'] if spec else 1):
             if not m['hp']:break
-            before=m['hp'];raw=max(1,int((p['atk']+gear_bonus(p,'weapon'))*(job[3]*spec['mult'] if spec else job[3] if magic else job[2])))
+            before=m['hp'];raw=max(1,int((skill_attack_base(p) if magic or spec else normal_attack_base(p))*(job[3]*spec['mult'] if spec else job[3] if magic else job[2])))
             m['hp']=max(0,m['hp']-(m['hp'] if admin(p) else raw))
             effect('hit',m,actor=p['name'],job=p['job'],amount=before-m['hp'],critical=magic or admin(p))
         if not m['hp']:
@@ -832,7 +877,7 @@ def npc_action(p,act,nid):
     else:return 400,'알 수 없는 NPC 행동'
     save(p);return 200,p['msg']
 def arena_player(q,x):
-    return dict(name=q['name'],x=x,y=300.,hp=q['maxhp'],maxhp=q['maxhp'],job=q['job'],level=q['level'],admin=admin(q),atk=q['atk']+gear_bonus(q,'weapon'),defense=2*q['armor']+gear_bonus(q,'armor'),weapon_rank=item_info(q['equipped']['weapon'])['grade'],armor_rank=item_info(q['equipped']['armor'])['grade'],swing=0,skill=0,guard=0,skill_cd=0,attack_cd=0,skill_slots=equipped_skills(q),extra_cds={},silenced_until=0)|gear_appearance(q)
+    return dict(name=q['name'],x=x,y=300.,hp=q['maxhp'],maxhp=q['maxhp'],job=q['job'],level=q['level'],admin=admin(q),atk=normal_attack_base(q),skill_atk=skill_attack_base(q),defense=total_defense(q),weapon_rank=item_info(q['equipped']['weapon'])['grade'],armor_rank=item_info(q['equipped']['armor'])['grade'],swing=0,skill=0,guard=0,skill_cd=0,attack_cd=0,skill_slots=equipped_skills(q),extra_cds={},silenced_until=0)|gear_appearance(q)
 def npc_arena_start(p,n):
     t=time.monotonic();aid=secrets.token_hex(8);name=p['name'];bot='@npc:'+n['id']
     r=rank_info(n['rank']);f=arena_player(p,240.);g=dict(name=n['name']+' [NPC]',npc=True,x=720.,y=300.,hp=n['maxhp'],maxhp=n['maxhp'],job=n['job'],level=n['level'],admin=False,atk=n['atk']+r['atk'],defense=n['defense']+r['defense'],weapon_rank=r['grade'],armor_rank=r['grade'],gear_weapon_color=r['color'],gear_armor_color=r['color'],swing=0,skill=0,guard=0,skill_cd=t+7,attack_cd=0)
@@ -858,7 +903,7 @@ def arena_status(p):
             'outgoing':[y for (x,y),expiry in DUEL_REQUESTS.items() if x==n and expiry>t],'match':None}
     if a:
         result['match']={'id':aid,'music':a['music'],'npc':bool(a.get('npc_id')),'remaining':None if a.get('divine') else max(0,round(a['end']-t,1)),'divine':bool(a.get('divine')),'healing_allowed':bool(a.get('divine')),'warning':a.get('warning'),'exposed':max(0,round(a.get('exposed_until',0)-t,1)) if a.get('weak_charges',0) else 0,'heal_cd':max(0,round(a.get('heal_cd',0)-t,1)),'countdown':max(0,round(a['start']-t,1)),
-            'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','defense','gear_weapon_color','gear_armor_color','gear_family','weapon_rank','armor_rank','npc','appearance')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
+            'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','skill_atk','defense','gear_weapon_color','gear_armor_color','gear_family','weapon_rank','armor_rank','npc','appearance')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
             'events':list(a['events'])}
     return result
 
@@ -940,7 +985,7 @@ def arena_strike(a,f,g,magic,t,sid=None):
     if t<(cds.get(sid,0) if spec else f[cd]):return 400,'재사용 대기 중입니다.'
     j=JOBS.get(f['job'],JOBS['novice'])
     reach=j[5]*spec['reach'] if spec else j[5] if magic else j[4]
-    cooldown=spec['cd'] if spec else j[6] if magic and not f['admin'] else .32 if base_job(f['job']) in ('swordsman','assassin','shadowlord') else .45
+    cooldown=spec['cd'] if spec else j[6] if magic and not f['admin'] else .27 if f['job'] in TRANSCENDENT_JOBS else .32 if base_job(f['job']) in ('swordsman','assassin','shadowlord') else .45
     if spec:cds[sid]=t+cooldown
     else:f[cd]=t+cooldown
     f['skill' if magic else 'swing']=t+.35
@@ -951,7 +996,7 @@ def arena_strike(a,f,g,magic,t,sid=None):
         event['heal']=f['hp']-before
     if distance(f,g)<=reach and not g['admin']:
         # Same weapon, class multiplier, armor and class defense formula as overworld.
-        raw=max(1,int(f['atk']*(j[3]*spec['mult'] if spec else j[3] if magic else j[2])))
+        raw=max(1,int((f.get('skill_atk',f['atk']) if magic or spec else f['atk'])*(j[3]*spec['mult'] if spec else j[3] if magic else j[2])))
         amount=g['hp'] if f['admin'] else min(g['hp'],max(1,int(raw*JOBS.get(g['job'],JOBS['novice'])[7])-g['defense'])*(spec['hits'] if spec else 1))
         if sid=='authority_null':
             g['silenced_until']=max(g.get('silenced_until',0),t+8)
@@ -1083,9 +1128,9 @@ LEADERBOARD_CACHE=None
 def combat_power(p):
     if admin(p):return None # infinity, represented as JSON null
     j=job_config(p)
-    atk=p['atk']+gear_bonus(p,'weapon')
-    defense=2*p['armor']+gear_bonus(p,'armor')
-    return int(p['maxhp']/j[7]+10*atk*j[2]+8*defense+3*atk*j[3])
+    atk=normal_attack_base(p)
+    defense=total_defense(p)
+    return int(p['maxhp']/j[7]+10*atk*j[2]+8*defense+3*skill_attack_base(p)*j[3])
 
 def leaderboard(p):
     global LEADERBOARD_CACHE
@@ -1157,7 +1202,7 @@ def snapshot(p):
     guild=MEMBERS.get(p['name'])
     counts=defaultdict(int)
     for g in MEMBERS.values():counts[g]+=1
-    return dict(skills=skill_status(p),announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':REALM_NAMES[p['realm']],'portal':portal_info(p),'destinations':world_travel_options(p),'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,second_jobs=second_jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
+    return dict(stat_info=stat_status(p),skills=skill_status(p),announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int(normal_attack_base(p)*job_config(p)[2]),'effective_skill_atk':int(skill_attack_base(p)*job_config(p)[3]),'free_shop':free_shop(p),'defense':total_defense(p),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':REALM_NAMES[p['realm']],'portal':portal_info(p),'destinations':world_travel_options(p),'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,second_jobs=second_jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
 
 
 def combat_snapshot(p, compact=False):
@@ -1346,6 +1391,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,{'ok':True,'msg':msg,'state':combat_snapshot(p,d.get('arena_frame'))})
             if p['name'] in ARENA_BY_PLAYER and act not in ('move','attack','magic','chat'):
                 return self.errorj(403,'아레나 대전 중에는 사용할 수 없습니다.')
+            if act=='stat_allocate':
+                code,msg=stat_allocate(p,d.get('values'))
+                if code!=200:return self.errorj(code,msg)
+                return self.send(200,{'ok':True,'msg':msg,'state':snapshot(p)})
             if act=='appearance_save':
                 code,msg=appearance_action(p,d.get('appearance'))
                 if code!=200:return self.errorj(code,msg)
