@@ -378,11 +378,13 @@ def skill_available(p,s):
     return compatible_skill(p,s) and (admin(p) or p['level']>=s['level']) and p['pvp_wins']>=s['wins']
 def equipped_skills(p):
     return [sid if isinstance(sid,str) and sid in SKILLS and sid in p['learned_skills'] and skill_available(p,SKILLS[sid]) else None for sid in p['skill_slots']]
-def skill_status(p):
+def skill_status(p,compact=False):
     t=time.monotonic();a=ARENAS.get(ARENA_BY_PLAYER.get(p['name']));f=a['fighters'][p['name']] if a else None
     slots=f['skill_slots'] if f else equipped_skills(p);cds=f['extra_cds'] if f else p.get('skill_cds',{})
-    return dict(catalog=[dict(id=s['id'],name=s['name'],rank=s['rank'],description=s['description'],level=s['level'],wins=s['wins'],cost=0 if free_shop(p) else s['cost'],cooldown=s['cd'],learned=s['id'] in p['learned_skills'],available=skill_available(p,s),job=JOBS[s['job']][0] if s['job'] else '모든 직업') for s in SKILLS.values() if compatible_skill(p,s)],
-                slots=[dict(id=sid,name=SKILLS[sid]['name'],cd=max(0,cds.get(sid,0)-t)) if sid else None for sid in slots],suppressed=max(0,f.get('silenced_until',0)-t) if f else 0)
+    result=dict(slots=[dict(id=sid,name=SKILLS[sid]['name'],cd=max(0,cds.get(sid,0)-t)) if sid else None for sid in slots],suppressed=max(0,f.get('silenced_until',0)-t) if f else 0)
+    if compact:return result
+    result['catalog']=[dict(id=s['id'],name=s['name'],rank=s['rank'],description=s['description'],level=s['level'],wins=s['wins'],cost=0 if free_shop(p) else s['cost'],cooldown=s['cd'],learned=s['id'] in p['learned_skills'],available=skill_available(p,s),job=JOBS[s['job']][0] if s['job'] else '모든 직업') for s in SKILLS.values() if compatible_skill(p,s)]
+    return result
 def skill_action(p,act,d):
     sid=d.get('id')
     if act=='skill_learn':
@@ -834,7 +836,7 @@ def arena_status(p):
             'outgoing':[y for (x,y),expiry in DUEL_REQUESTS.items() if x==n and expiry>t],'match':None}
     if a:
         result['match']={'id':aid,'music':a['music'],'npc':bool(a.get('npc_id')),'remaining':None if a.get('divine') else max(0,round(a['end']-t,1)),'divine':bool(a.get('divine')),'healing_allowed':bool(a.get('divine')),'warning':a.get('warning'),'exposed':max(0,round(a.get('exposed_until',0)-t,1)) if a.get('weak_charges',0) else 0,'heal_cd':max(0,round(a.get('heal_cd',0)-t,1)),'countdown':max(0,round(a['start']-t,1)),
-            'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','defense','gear_weapon_color','gear_armor_color','weapon_rank','armor_rank','npc')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
+            'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','defense','gear_weapon_color','gear_armor_color','gear_family','weapon_rank','armor_rank','npc')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
             'events':list(a['events'])}
     return result
 
@@ -1136,6 +1138,11 @@ def snapshot(p):
     return dict(skills=skill_status(p),announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int((p['atk']+gear_bonus(p,'weapon'))*job_config(p)[2]),'free_shop':free_shop(p),'defense':2*p['armor']+gear_bonus(p,'armor'),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':p['realm'],'name':REALM_NAMES[p['realm']],'portal':portal_info(p),'destinations':world_travel_options(p),'regions':[{'id':r[0],'name':r[1],'x':r[2],'y':r[3],'bounds':list(r[4:8]),'color':r[8],'unlocked':i==0 or admin(p) or p[key]>=i-1} for i,r in enumerate(regions)]},jobs=jobs,second_jobs=second_jobs,story=story,guild={'name':guild,'owner':GUILDS.get(guild),'members':[n for n,g in MEMBERS.items() if guild and g==guild],'list':[{'name':g,'count':counts[g]} for g in sorted(GUILDS)[:50]]},players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['realm']==p['realm'] and a['name'] not in ARENA_BY_PLAYER],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['realm']==p['realm'] and m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=sum(a['realm']==p['realm'] for a in active(t)))
 
 
+def combat_snapshot(p, compact=False):
+    if compact is True and p['name'] in ARENA_BY_PLAYER:
+        return {'arena_frame':True,'arena':arena_status(p),'skills':skill_status(p,compact=True),'me':{'potions':p['potions'],'msg':p['msg']}}
+    return snapshot(p)
+
 class Handler(BaseHTTPRequestHandler):
     def send(self,status,data,ctype='application/json; charset=utf-8',cookie=None):
         if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode()
@@ -1281,7 +1288,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not math.isfinite(x) or not math.isfinite(y):raise ValueError()
                     l=max(1,math.hypot(x,y));p['dx']=x/l;p['dy']=y/l;p['move']=time.monotonic()
                 except (ValueError,TypeError,OverflowError):return self.errorj(400,'잘못된 이동')
-                return self.send(200,snapshot(p))
+                return self.send(200,combat_snapshot(p,d.get('arena_frame')))
             if path!='/api/action':return self.errorj(404,'페이지 없음')
             act=d.get('action')
             if act in ('update_alerts','announcements_read','announcement_publish'):
@@ -1307,14 +1314,14 @@ class Handler(BaseHTTPRequestHandler):
             if act=='skill_use':
                 code,msg=use_skill(p,d.get('slot'))
                 if code!=200:return self.errorj(code,msg)
-                return self.send(200,{'ok':True,'msg':msg,'state':snapshot(p)})
+                return self.send(200,{'ok':True,'msg':msg,'state':combat_snapshot(p,d.get('arena_frame'))})
             if p['name'] in ARENA_BY_PLAYER and act in ('attack','magic'):
                 arena_attack(p,act=='magic')
-                return self.send(200,{'ok':True,'msg':p['msg'],'state':snapshot(p)})
+                return self.send(200,{'ok':True,'msg':p['msg'],'state':combat_snapshot(p,d.get('arena_frame'))})
             if p['name'] in ARENA_BY_PLAYER and act=='heal':
                 code,msg=arena_heal(p)
                 if code!=200:return self.errorj(code,msg)
-                return self.send(200,{'ok':True,'msg':msg,'state':snapshot(p)})
+                return self.send(200,{'ok':True,'msg':msg,'state':combat_snapshot(p,d.get('arena_frame'))})
             if p['name'] in ARENA_BY_PLAYER and act not in ('move','attack','magic','chat'):
                 return self.errorj(403,'아레나 대전 중에는 사용할 수 없습니다.')
             if act in ('skill_learn','skill_equip'):
