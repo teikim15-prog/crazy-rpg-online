@@ -53,6 +53,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v020','log','v0.20 · 월드 그래픽 리뉴얼','월드 1 난리 대륙은 자연과 중세 마을, 월드 2 각성의 이계는 보랏빛 수정과 마법 첨탑, 월드 3 천상의 경계는 황금 신전과 하늘빛 수정으로 새롭게 단장했습니다. 2D 호환 모드도 월드별로 달라집니다. 기존 스토리, 이동 조건, 능력치와 캐릭터 데이터는 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v021','log','v0.21 · 지역별 테마 리뉴얼','월드 2·3의 사냥 지역 20곳마다 고유한 지형 색, 장식 모델, 지면 패턴, 하늘과 안개 색이 적용됩니다. 빙궁, 화산, 사막, 숲, 유적, 성전, 공허, 시간의 궁전 등 각 지역을 탐험해 보세요. 2D 호환 모드도 반영되며 기존 진행과 캐릭터 데이터는 그대로 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v022','log','v0.22 · 3D 콜로세움 & PvP 최적화','PvP 및 NPC 결투 아레나를 웅장한 3D 콜로세움으로 리뉴얼했습니다. 석조 기둥, 아치형 관중석, 황금 문양, 입체 캐릭터·장비·스킬 이펙트와 신·존재 전용 초월의 전당이 추가되었습니다. 전투 중 이동 보간, 자동 그래픽 최적화, 동기화 데이터 경량화(로컬 테스트 기준 약 92% 감소)를 적용하고 결투 종료 시 화면 무한 반복 오류를 수정했습니다. 기존 능력치, 장비, 결투 기록, OST와 결투 규칙은 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v023','log','v0.23 · 캐릭터 외형 커스터마이징 & 월드 리뉴얼','무료 외형 변경을 추가했습니다. 체형·피부색·헤어스타일·머리색·눈동자·망토를 선택하고 미리보기 후 저장하세요. 모든 월드 및 결투에서 외형이 공유되며 스탯과 장비는 변하지 않습니다. 비례를 개선한 3D 인체, 얼굴·갑옷 디테일, 월드별 웅장한 건축물과 원경, 자동 그래픽 최적화가 적용됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -113,7 +114,27 @@ def auth_allowed(ip):
     q.append(t);return True
 
 def password(p,s): return hashlib.scrypt(p.encode(),salt=bytes.fromhex(s),n=16384,r=8,p=1).hex()
-def default(name): return dict(name=name,x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,enhancement_version=2,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,quest3=0,quest3_kills=0,realm3_unlocked=False,update_alerts=True,announcement_seen=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},learned_skills=[],skill_slots=[None,None,None],inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
+# Cosmetic choices are intentionally independent of combat stats and gear.
+APPEARANCE_OPTIONS={
+    'body':('balanced','slender','strong'),
+    'skin':('fair','warm','tan','deep'),
+    'hair':('short','swept','long','braid','shaved'),
+    'hair_color':('black','brown','blond','silver','auburn'),
+    'eyes':('brown','blue','green','gray','violet'),
+    'cloak':('none','navy','crimson','forest','ivory','obsidian')
+}
+APPEARANCE_DEFAULT={'body':'balanced','skin':'warm','hair':'short','hair_color':'brown','eyes':'brown','cloak':'navy'}
+def appearance_of(p):
+    a=p.get('appearance')
+    if not isinstance(a,dict):a={}
+    return {k:a[k] if isinstance(a.get(k),str) and a[k] in options else APPEARANCE_DEFAULT[k] for k,options in APPEARANCE_OPTIONS.items()}
+def appearance_action(p,value):
+    if not isinstance(value,dict) or set(value)!=set(APPEARANCE_OPTIONS) or any(not isinstance(value[k],str) or value[k] not in options for k,options in APPEARANCE_OPTIONS.items()):
+        return 400,'외형 선택값이 올바르지 않습니다.'
+    p['appearance']=dict(value);save(p);say(p,'외형 저장 완료! 다른 모험가에게도 적용됩니다.')
+    return 200,p['msg']
+
+def default(name): return dict(name=name,appearance=dict(APPEARANCE_DEFAULT),x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,enhancement_version=2,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,quest3=0,quest3_kills=0,realm3_unlocked=False,update_alerts=True,announcement_seen=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},learned_skills=[],skill_slots=[None,None,None],inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
 def migrate_enhancement(p,old_version):
     if old_version>=2:return False
     # Old accounts already include the original flat gains; add only the difference.
@@ -144,7 +165,7 @@ def shop_purchase(p,act):
 
 def load(name):
     with db() as c: r=c.execute('SELECT data FROM users WHERE name=?',(name,)).fetchone()
-    raw=json.loads(r['data']);p={**default(name),**raw,'name':name}
+    raw=json.loads(r['data']);p={**default(name),**raw,'name':name};p['appearance']=appearance_of(p)
     migrated=migrate_enhancement(p,raw.get('enhancement_version',1))
     if raw.get('map_version',1)<2:
         p['x']=3200.;p['y']=2000.;p['gold']+=80
@@ -496,7 +517,7 @@ def gear_bonus(p,slot):
     return info['bonus'] if info and can_equip(p,info['id']) else 0
 def gear_appearance(p):
     w=item_info(p['equipped']['weapon']);a=item_info(p['equipped']['armor'])
-    return {'gear_family':w['family'],'gear_weapon_color':w['color'],'gear_armor_color':a['color']}
+    return {'gear_family':w['family'],'gear_weapon_color':w['color'],'gear_armor_color':a['color'],'appearance':appearance_of(p)}
 def gear_catalog(p):
     return {'ranks':[rank_info(i) for i in range(1,67 if admin(p) else 66)],'families':{k:{'label':v[0],'weapon':v[1],'armor':v[2],'multiplier':v[3]} for k,v in FAMILIES.items() if k in equip_families(p) or any(x.split(':')[1]==k for x in p['inventory'])}}
 def gear_action(p,act,item):
@@ -837,7 +858,7 @@ def arena_status(p):
             'outgoing':[y for (x,y),expiry in DUEL_REQUESTS.items() if x==n and expiry>t],'match':None}
     if a:
         result['match']={'id':aid,'music':a['music'],'npc':bool(a.get('npc_id')),'remaining':None if a.get('divine') else max(0,round(a['end']-t,1)),'divine':bool(a.get('divine')),'healing_allowed':bool(a.get('divine')),'warning':a.get('warning'),'exposed':max(0,round(a.get('exposed_until',0)-t,1)) if a.get('weak_charges',0) else 0,'heal_cd':max(0,round(a.get('heal_cd',0)-t,1)),'countdown':max(0,round(a['start']-t,1)),
-            'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','defense','gear_weapon_color','gear_armor_color','gear_family','weapon_rank','armor_rank','npc')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
+            'fighters':[{k:v for k,v in f.items() if k in ('name','x','y','hp','maxhp','job','swing','skill','guard','skill_cd','level','admin','atk','defense','gear_weapon_color','gear_armor_color','gear_family','weapon_rank','armor_rank','npc','appearance')}|{'swing':f['swing']>t,'skill':f['skill']>t,'skill_cd':max(0,f['skill_cd']-t)} for f in a['fighters'].values()],
             'events':list(a['events'])}
     return result
 
@@ -1325,6 +1346,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,{'ok':True,'msg':msg,'state':combat_snapshot(p,d.get('arena_frame'))})
             if p['name'] in ARENA_BY_PLAYER and act not in ('move','attack','magic','chat'):
                 return self.errorj(403,'아레나 대전 중에는 사용할 수 없습니다.')
+            if act=='appearance_save':
+                code,msg=appearance_action(p,d.get('appearance'))
+                if code!=200:return self.errorj(code,msg)
+                return self.send(200,{'ok':True,'msg':msg,'state':snapshot(p)})
             if act in ('skill_learn','skill_equip'):
                 code,msg=skill_action(p,act,d)
                 if code!=200:return self.errorj(code,msg)
