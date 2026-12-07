@@ -120,3 +120,8 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - Three points per earned level (retroactive). Strength +5 base attack, intelligence +8 skill base attack for designated class families, health +25 max HP, defense +4.
 - Fatebreaker and Concept use unified Concept (+5 attack and +8 skill attack). On transcendence, physical/intelligence points merge; unavailable points are refunded on normal job change, preserving earned point budget.
 - All class equipment and skills for transcendent classes, except admin-only gear and still-gated ranking powers. Per-job combat advantages improved; stats shared by field/NPC/PvP and leaderboard.
+
+## v0.25 — Forbidden transcendence lore
+- God and Existence are transcendent NPCs, not bosses, required quests, or intended progression targets. “깨라고 만든 게 아니다.”
+- Fatebreaker is the consequence of defying the creator's predetermined fate. Concept signifies defining and creating fate itself rather than merely changing it. The hidden routes are disclosed, but challenging them is optional.
+- Descriptions, NPC cards, job clues, arena labels, guide and release announcement updated; existing stats, prerequisites and combat mechanics unchanged.

@@ -55,6 +55,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v022','log','v0.22 · 3D 콜로세움 & PvP 최적화','PvP 및 NPC 결투 아레나를 웅장한 3D 콜로세움으로 리뉴얼했습니다. 석조 기둥, 아치형 관중석, 황금 문양, 입체 캐릭터·장비·스킬 이펙트와 신·존재 전용 초월의 전당이 추가되었습니다. 전투 중 이동 보간, 자동 그래픽 최적화, 동기화 데이터 경량화(로컬 테스트 기준 약 92% 감소)를 적용하고 결투 종료 시 화면 무한 반복 오류를 수정했습니다. 기존 능력치, 장비, 결투 기록, OST와 결투 규칙은 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v023','log','v0.23 · 캐릭터 외형 커스터마이징 & 월드 리뉴얼','무료 외형 변경을 추가했습니다. 체형·피부색·헤어스타일·머리색·눈동자·망토를 선택하고 미리보기 후 저장하세요. 모든 월드 및 결투에서 외형이 공유되며 스탯과 장비는 변하지 않습니다. 비례를 개선한 3D 인체, 얼굴·갑옷 디테일, 월드별 웅장한 건축물과 원경, 자동 그래픽 최적화가 적용됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v024','log','v0.24 · 스탯 포인트 & 초월 직업 강화','레벨당 3 스탯 포인트 지급! 기존 레벨 소급 지급. 힘(+5 기본 공격력), 지능(+8 스킬 공격력, 지정 직업 계열), 건강(+25 최대 HP), 방어력(+4 방어력)을 배분하세요. 운명을 거스르는 자와 개념은 개념 스탯 하나로 힘·지능 효과를 동시에 받으며 모든 일반 직업 계열 스킬·장비를 활용할 수 있습니다(관리자 장비와 권능 말소 해금 조건 유지). PvE/PvP/NPC 결투·전투력 랭킹에 모두 연동됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v025','log','v0.25 · 정해진 운명과 그 너머','신과 존재는 일반 보스가 아닌 초월 NPC입니다. 깨라고 만든 게 아니다. 현재 월드의 정상 성장으로 넘을 수 있도록 설계된 상대가 아니며 필수 공략 대상도 아닙니다. 신을 쓰러뜨린 자에게는 정해진 운명을 거스른 대가로 운명을 거스르는 자가, 존재마저 쓰러뜨린 자에게는 운명을 바꾸는 것을 넘어 직접 정하고 만드는 자라는 의미의 개념이 해금됩니다. 히든 루트는 공개하되 공략을 요구하지 않습니다. 기존 전투 규칙과 능력치는 유지됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -343,9 +344,9 @@ JOBS.update({
  'celestialguard':('천상의 수호자', '최상급 방어와 회복 · 천상의 성역', 2.35, 7.5, 175, 355, 3.9, 0.38, 0.4),
  'chaossovereign':('혼돈의 지배자', '혼돈의 광역 파괴와 회복 · 태초의 종말', 3.65, 12.5, 245, 490, 2.9, 0.44, 0.2),
 })
-JOBS.update({'fatebreaker':('운명을 거스르는 자','모든 직업의 장점을 계승 · 운명 절단',4.5,16,320,560,2.1,.30,.40),'concept':('개념','모든 직업의 장점을 초월 · 개념 붕괴',7.0,26,380,640,1.7,.20,.50)})
+JOBS.update({'fatebreaker':('운명을 거스르는 자','창조자가 정한 운명을 거스른 대가 · 모든 직업의 장점 계승 · 운명 절단',4.5,16,320,560,2.1,.30,.40),'concept':('개념','운명을 바꾸는 자가 아닌 운명을 정하고 만드는 자 · 모든 직업의 장점 초월 · 개념 붕괴',7.0,26,380,640,1.7,.20,.50)})
 JOB_SKILLS.update({'fatebreaker':'운명 절단','concept':'개념 붕괴'})
-HIDDEN_JOBS['fatebreaker']=('NPC 신 처치 (관리자도 필수)',lambda p: p['npc_duels'].get('2:god',0)>0)
+HIDDEN_JOBS['fatebreaker']=('초월 NPC 신을 실제로 쓰러뜨린 경우에만 해금 (관리자도 예외 없음) · 깨라고 만든 게 아니다.',lambda p: p['npc_duels'].get('2:god',0)>0)
 JOB_SKILLS.update({'berserker':'대지 분쇄','swordmaster':'천공검무','archmage':'별빛 대폭발','windranger':'폭풍의 화살','nightblade':'월영 난무','highpriest':'천상의 축복','dragonemperor':'용왕의 격노','abyssmonarch':'심연 멸절','timeoverlord':'시간 붕괴','celestialguard':'천상의 성역','chaossovereign':'태초의 종말'})
 def base_job(j):return SECOND_JOBS[j][0] if j in SECOND_JOBS else j
 def admin(p): return bool(ADMIN_NAME and p['name']==ADMIN_NAME)
@@ -821,7 +822,7 @@ for realm,regions,kinds in [(1,REGIONS,KINDS),(2,REGIONS2,KINDS2),(3,REGIONS3,KI
             NPCS[nid].update(maxhp=200000+i*240000,atk=900+i*750,defense=150+i*80,xp=12000+i*5000,gold=15000+i*6000)
 DIVINE_NPCS={'2:god':('신',99999999999,3100,2120,'운명을 거스르는 자',.02,.45),'2:existence':('존재',999999999999,3330,2120,'개념',.01,.65)}
 for nid,(name,hp,x,y,unlock,weak,blast) in DIVINE_NPCS.items():
-    NPCS[nid]=dict(id=nid,name=name,realm=2,region='town',region_name='각성의 왕도',index=0,x=x,y=y,title='초월의 시련',target='',target_name='',goal=0,xp=0,gold=0,rank=65,level=999 if nid=='2:god' else 9999,job='swordsman',maxhp=hp,atk=0,defense=0,divine=True,unlock_job=unlock,weak_fraction=weak,blast_fraction=blast)
+    NPCS[nid]=dict(id=nid,name=name,realm=2,region='town',region_name='각성의 왕도',index=0,x=x,y=y,title='정해진 운명' if nid=='2:god' else '운명의 경계',lore=('창조자가 넘지 못하도록 정한 운명 그 자체. 그 운명을 거스른 대가가 운명을 거스르는 자다. 깨라고 만든 게 아니다.' if nid=='2:god' else '운명마저 초월한 경계. 이 존재를 넘어선 자는 운명을 바꾸는 것이 아닌 운명을 정하고 만드는 자, 개념이다. 깨라고 만든 게 아니다.'),target='',target_name='',goal=0,xp=0,gold=0,rank=65,level=999 if nid=='2:god' else 9999,job='swordsman',maxhp=hp,atk=0,defense=0,divine=True,unlock_job=unlock,weak_fraction=weak,blast_fraction=blast)
 def npc_unlocked(p,n):
     if n.get('divine'):
         return p['realm']==2 and (n['id']=='2:god' or (job_unlocked(p,'fatebreaker') and (base_job(p['job'])=='fatebreaker' or job_unlocked(p,'concept'))))
@@ -915,12 +916,12 @@ def arena_finish(a,winner=None,reason=''):
             p['dx']=p['dy']=0;p['move']=0
             p['arena_result']='NPC '+('승리!' if winner==name else '무승부' if winner is None else '패배')+' · '+reason
             if n.get('divine') and a['fighters'][a['npc_key']]['hp']!=0 and winner==name:
-                winner=None;p['arena_result']='초월의 시련 미완료 · 실제로 처치해야 합니다.'
+                winner=None;p['arena_result']='운명의 경계는 변하지 않았다. · 실제로 쓰러뜨린 경우에만 해금됩니다.'
             if winner==name:
                 first=p['npc_duels'].get(n['id'],0)==0
                 p['npc_duels'][n['id']]=p['npc_duels'].get(n['id'],0)+1
                 if first and n.get('divine'):
-                    p['arena_result']+=' · '+n['unlock_job']+' 직업 해금! 왕도에서 전직하세요.'
+                    p['arena_result']+=' · '+('정해진 운명을 거스른 대가' if n['id']=='2:god' else '운명을 정하고 만드는 자의 증표')+' · '+n['unlock_job']+' 해금! 왕도에서 전직할 수 있습니다.'
                     effect('level',p,actor=p['name'],label=n['unlock_job']+' 해금!')
                 elif first:p['arena_result']+=' · 첫 승리 보상 '+npc_reward(p,n,True)
             say(p,p['arena_result'])
@@ -1198,7 +1199,7 @@ def snapshot(p):
     regions,quests,stories,key,kills=realm_config(p);q=quests[p[key]] if p[key]<len(quests) else None
     story=dict(description=stories[p[key]] if q else ({1:'수도의 차원 포탈에서 월드 2로 진입하세요.',2:'혼돈을 이겼습니다! 월드 3 포탈이 개방되었습니다.',3:'종언을 물리쳤습니다! 천상의 경계 NPC와 장비 파밍을 즐기세요.'}[p['realm']]),stage=p[key]+1,title=q[0] if q else f"월드 {p['realm']} 스토리 완결",target=q[1] if q else '',goal=q[3] if q else 0,count=p[kills],zone=q[6] if q else '',target_region=q[2] if q else '',total=len(quests),gold=q[5] if q else 0,completed=q is None)
     jobs=[{'id':j,'name':JOBS[j][0],'description':JOBS[j][1],'unlocked':job_unlocked(p,j),'hidden':j in HIDDEN_JOBS,'divine':j=='fatebreaker','clue':HIDDEN_JOBS[j][0] if j in HIDDEN_JOBS else ''} for j in [*BASIC_JOBS,*HIDDEN_JOBS]]
-    second_jobs=[dict(id=j,name=JOBS[j][0],description=JOBS[j][1],hidden=parent in HIDDEN_JOBS,unlocked=job_unlocked(p,j),parent=JOBS[parent][0],level=level,chapter=chapter,skill=JOB_SKILLS[j],divine=j=='concept',clue='NPC 존재 처치 (관리자도 필수)' if j=='concept' else '') for j,(parent,level,chapter) in SECOND_JOBS.items()]
+    second_jobs=[dict(id=j,name=JOBS[j][0],description=JOBS[j][1],hidden=parent in HIDDEN_JOBS,unlocked=job_unlocked(p,j),parent=JOBS[parent][0],level=level,chapter=chapter,skill=JOB_SKILLS[j],divine=j=='concept',clue='초월 NPC 존재를 실제로 쓰러뜨린 경우에만 해금 (관리자도 예외 없음) · 깨라고 만든 게 아니다.' if j=='concept' else '') for j,(parent,level,chapter) in SECOND_JOBS.items()]
     guild=MEMBERS.get(p['name'])
     counts=defaultdict(int)
     for g in MEMBERS.values():counts[g]+=1
