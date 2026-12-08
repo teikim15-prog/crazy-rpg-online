@@ -137,3 +137,7 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 ## v0.28 — Immortal armor
 - Immortal 1–5 armor added with base defense 450/650/950/1400/2200. Existing weapon stats and admin IDs unchanged.
 - Same shop prices per rank, class multipliers, both slots guaranteed for newly completed World 4 even chapters, independent weapon and armor chance drops from unlocked regions and NPC quests. No retroactive story rewards.
+
+## v0.29 — Unbounded level-scaled stats
+- Each allocated point scales linearly with current level: strength 5L, intelligence 8L, health 25L, defense 4L. All existing allocations grow automatically.
+- Both transcendent jobs have only Concept, which applies every stat effect per point; existing allocations merge without loss. Switching back refunds Concept points. Persistent HP contribution accounting prevents double counting and preserves enhancement HP.

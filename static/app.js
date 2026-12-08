@@ -386,7 +386,9 @@ $('atlasMap').onclick=e=>{if(!state)return;const b=e.currentTarget.getBoundingCl
 const canvas=$('map'),ctx=canvas.getContext('2d'),W=960,H=600;
 function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h);}function label(s,x,y,color='#fff',size=12){ctx.font=`bold ${size}px system-ui`;ctx.textAlign='center';ctx.fillStyle='#142028';ctx.fillText(s,x+1,y+2);ctx.fillStyle=color;ctx.fillText(s,x,y);}function tree(x,y){rect(x-5,y-6,10,22,'#674f3e');rect(x-22,y-34,44,29,'#254f3b');rect(x-15,y-45,30,30,'#38704b');rect(x-11,y-41,9,14,'#58935f');}
 const world3d=window.CrazyWorld3D?.create($('world3d'),canvas);
-const statMeta={strength:['💪 힘','기본 공격력 +5 · 스킬 기반 공격력에도 반영'],intelligence:['✦ 지능','스킬 기반 공격력 +8'],concept:['∞ 개념','힘 +5와 지능 +8을 동시에 적용'],health:['♥ 건강','최대 체력 +25'],defense:['🛡 방어력','받는 피해 감소 · 방어력 +4']};
+const statMeta={strength:['💪 힘'],intelligence:['✦ 지능'],concept:['∞ 개념'],health:['♥ 건강'],defense:['🛡 방어력']};
+function statDescription(st,k){
+ const g=st.gains;return ({strength:'기본 공격력 +'+fmtStat(g.strength)+' · 스킬 기반 공격력에도 반영',intelligence:'스킬 기반 공격력 +'+fmtStat(g.intelligence),concept:'공격력 +'+fmtStat(g.strength)+' · 지능 +'+fmtStat(g.intelligence)+' · 최대 HP +'+fmtStat(g.health)+' · 방어력 +'+fmtStat(g.defense),health:'최대 체력 +'+fmtStat(g.health),defense:'받는 피해 감소 · 방어력 +'+fmtStat(g.defense)})[k]+' / 1P';}
 let statSignature='',statDraft={},statInputs={},statDraftJob='';
 const fmtStat=v=>Number(v||0).toLocaleString('ko-KR');
 function statSum(){return Object.values(statDraft).reduce((x,y)=>x+y,0);}
@@ -399,16 +401,16 @@ function renderStats(){
  const st=state?.stat_info;if(!st)return;const txt='📊 스탯 포인트 ('+(st.admin?'∞':fmtStat(st.remaining))+')';if($('openStats').textContent!==txt)$('openStats').textContent=txt;
  if($('statPanel').hidden)return;
  if(statDraftJob!==state.me.job){statDraftJob=state.me.job;statDraft={};statSignature='';}
- const sig=JSON.stringify([st.remaining,st.total,st.allocated,st.allowed,st.admin,state.me.job,st.normal,st.skill,st.defense,st.maxhp]);
+ const sig=JSON.stringify([st.remaining,st.total,st.allocated,st.allowed,st.admin,state.me.job,st.normal,st.skill,st.defense,st.maxhp,st.level,st.gains]);
  if(sig!==statSignature){statSignature=sig;
  $('statRemaining').textContent=st.admin?'∞':fmtStat(st.remaining);$('statTotal').textContent=st.admin?'∞':fmtStat(st.total);$('statSpent').textContent=st.admin?'∞':fmtStat(st.total-st.remaining);
- $('statJobHint').textContent=st.admin?'관리자 무한 능력치 · 포인트 배분 불필요':st.transcendent?'초월 직업 · 개념으로 힘과 지능을 동시에 강화하며 타 직업 장점을 계승합니다.':st.allowed.includes('intelligence')?'이 직업은 힘과 지능을 모두 사용할 수 있습니다.':'지능은 마법사·궁수·성직자·시간술사·혼돈 계열 전용입니다.';
+ $('statJobHint').textContent=st.admin?'관리자 무한 능력치 · 포인트 배분 불필요':st.transcendent?'초월 직업 · 개념 하나로 힘·지능·건강·방어력 동시 강화 · 현재 Lv.'+fmtStat(st.level)+' 배율':(st.allowed.includes('intelligence')?'힘과 지능 사용 가능':'지능은 지정 계열 전용')+' · 현재 Lv.'+fmtStat(st.level)+' 배율 · 성장 상한 없음';
  $('statCurrent').replaceChildren(...[['공격력',st.normal],['스킬 공격력',st.skill],['최대 HP',st.maxhp],['방어력',st.defense]].map(([k,v])=>{let el=document.createElement('span');el.textContent=k+' '+(st.admin?'∞':fmtStat(v));return el;}));
  let remaining=st.remaining||0;for(const k of Object.keys(statDraft)){if(!st.allowed.includes(k))delete statDraft[k];else{statDraft[k]=Math.min(statDraft[k],remaining);remaining-=statDraft[k];}}
  statInputs={};$('statRows').replaceChildren();
  for(const k of st.allowed){
    const row=document.createElement('div');row.className='stat-row';const info=document.createElement('div'),title=document.createElement('strong'),desc=document.createElement('small');
-   title.textContent=statMeta[k][0]+' · '+fmtStat(st.allocated[k])+' P';desc.textContent=statMeta[k][1];info.append(title,desc);
+   title.textContent=statMeta[k][0]+' · '+fmtStat(st.allocated[k])+' P';desc.textContent=statDescription(st,k);info.append(title,desc);
    const box=document.createElement('div');box.className='stat-stepper';const n=document.createElement('input');n.type='number';n.min='0';n.step='1';n.max=String(st.remaining||0);n.value=String(statDraft[k]||0);n.disabled=st.admin;n.setAttribute('aria-label',statMeta[k][0]+' 배분 포인트');n.oninput=()=>setStatCount(k,n.value);statInputs[k]=n;
    function button(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=st.admin;b.onclick=fn;return b;}
    box.append(button('−1',()=>setStatCount(k,(statDraft[k]||0)-1)),n,button('+1',()=>setStatCount(k,(statDraft[k]||0)+1)),button('최대',()=>setStatCount(k,st.remaining)));row.append(info,box);$('statRows').append(row);

@@ -59,6 +59,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v026','log','v0.26 · 월드 4: 잿빛 기계왕국','종언의 지배자를 넘어 잿빛 기계왕국으로! 월드 3 메인 스토리 완료 후 포탈 또는 지도에서 입장할 수 있습니다. 새로운 수도와 10개 사냥터, 몬스터 10종, 스토리 10장, NPC 11명과 의뢰·결투, 기계왕국 전용 3D/2D 테마를 추가했습니다. 신규 직업은 없으며 기존 장비·스탯·스킬·친구·길드를 유지합니다. 신과 존재는 필수 공략 대상이 아닙니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v027','log','v0.27 · 불멸 무기 등급','最強5를 넘어서는 일반 유저 최고 무기 등급 불멸1~5가 추가되었습니다. 어드민급은 여전히 관리자 전용 최상위입니다. 불멸 무기는 기존 원격 장비 상점에서 구매하거나 월드 4 메인 퀘스트 2·4·6·8·10장 최초 완료 시 해당 단계의 무기를 획득하고, 해금한 지역 몬스터 사냥 및 NPC 의뢰 보상에서도 드랍됩니다. 방어구 등급과 기존 데이터는 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v028','log','v0.28 · 불멸 방어구','불멸1~5 방어구가 추가되었습니다. 원격 장비 상점 및 월드 4 메인 퀘스트 2·4·6·8·10장 최초 완료 보상으로 획득할 수 있고, 해금 지역 사냥과 NPC 의뢰에서 무기와 방어구가 각각 독립 확률로 드랍됩니다. 기존 무기와 방어구, 강화 및 계정 데이터는 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v029','log','v0.29 · 무한 스탯 성장','스탯 1P의 효과가 현재 레벨에 정비례하며 상한이 없습니다. 힘 +5×Lv 공격력, 지능 +8×Lv 스킬 기반 공격력, 건강 +25×Lv 최대 HP, 방어력 +4×Lv입니다. 운명을 거스르는 자와 개념은 네 스탯을 모두 개념 하나로 통합하여 1P당 모든 효과를 얻습니다. 기존 배분 포인트와 레벨은 유지되고 초월 직업의 기존 포인트는 합산됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -139,7 +140,7 @@ def appearance_action(p,value):
     p['appearance']=dict(value);save(p);say(p,'외형 저장 완료! 다른 모험가에게도 적용됩니다.')
     return 200,p['msg']
 
-def default(name): return dict(name=name,stat_alloc={'strength':0,'intelligence':0,'concept':0,'health':0,'defense':0},appearance=dict(APPEARANCE_DEFAULT),x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,enhancement_version=2,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,quest3=0,quest3_kills=0,realm3_unlocked=False,quest4=0,quest4_kills=0,realm4_unlocked=False,update_alerts=True,announcement_seen=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},learned_skills=[],skill_slots=[None,None,None],inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
+def default(name): return dict(name=name,stat_hp_bonus=0,stat_alloc={'strength':0,'intelligence':0,'concept':0,'health':0,'defense':0},appearance=dict(APPEARANCE_DEFAULT),x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,enhancement_version=2,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,quest3=0,quest3_kills=0,realm3_unlocked=False,quest4=0,quest4_kills=0,realm4_unlocked=False,update_alerts=True,announcement_seen=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},learned_skills=[],skill_slots=[None,None,None],inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
 def migrate_enhancement(p,old_version):
     if old_version>=2:return False
     # Old accounts already include the original flat gains; add only the difference.
@@ -172,11 +173,12 @@ def load(name):
     with db() as c: r=c.execute('SELECT data FROM users WHERE name=?',(name,)).fetchone()
     raw=json.loads(r['data']);p={**default(name),**raw,'name':name};p['appearance']=appearance_of(p)
     migrated=migrate_enhancement(p,raw.get('enhancement_version',1))
+    stats_migrated=migrate_stats(p,raw)
     if raw.get('map_version',1)<2:
         p['x']=3200.;p['y']=2000.;p['gold']+=80
         if p['quest']>=5:p['quest']=10;p['quest_kills']=0
         p['map_version']=2;save(p)
-    if normalize_gear(p) or migrated:save(p)
+    if normalize_gear(p) or migrated or stats_migrated:save(p)
     p.update(return_cd=0,travel_cd=0,last=time.monotonic(),dx=0,dy=0,move=0,attack=0,magic=0,skill_cds={},hit=0,chat=0,msg='난리 월드에 오신 것을 환영합니다!',notice=0); return p
 
 def save(p):
@@ -384,7 +386,7 @@ INTELLIGENCE_JOBS=frozenset(('mage','archer','priest','chronomancer','chaos'))
 STAT_GAINS={'strength':5,'intelligence':8,'concept':0,'health':25,'defense':4}
 STAT_LABELS={'strength':'힘','intelligence':'지능','concept':'개념','health':'건강','defense':'방어력'}
 def stat_keys(job):
-    if job in TRANSCENDENT_JOBS:return ('concept','health','defense')
+    if job in TRANSCENDENT_JOBS:return ('concept',)
     return ('strength','intelligence','health','defense') if base_job(job) in INTELLIGENCE_JOBS else ('strength','health','defense')
 def stat_alloc(p):
     return p.get('stat_alloc',{})
@@ -394,23 +396,44 @@ def stat_total(p):
     return max(0,(p['level']-1)*3)
 def stat_remaining(p):
     return max(0,stat_total(p)-sum(stat_alloc(p).values()))
+def stat_gains(p):
+    # All existing and future points scale with current level, with no gameplay cap.
+    return {k:v*p['level'] for k,v in STAT_GAINS.items() if k!='concept'}
 def normal_attack_base(p):
-    return p['atk']+gear_bonus(p,'weapon')+5*(stat_value(p,'strength')+stat_value(p,'concept'))
+    return p['atk']+gear_bonus(p,'weapon')+stat_gains(p)['strength']*(stat_value(p,'strength')+stat_value(p,'concept'))
 def skill_attack_base(p):
-    return normal_attack_base(p)+8*(stat_value(p,'intelligence')+stat_value(p,'concept'))
+    return normal_attack_base(p)+stat_gains(p)['intelligence']*(stat_value(p,'intelligence')+stat_value(p,'concept'))
 def total_defense(p):
-    return 2*p['armor']+gear_bonus(p,'armor')+4*stat_value(p,'defense')
+    return 2*p['armor']+gear_bonus(p,'armor')+stat_gains(p)['defense']*(stat_value(p,'defense')+stat_value(p,'concept'))
+def sync_stat_hp(p):
+    # Track only the stat-derived portion of stored max HP. Preserve level-up
+    # and armor-enhancement HP, and never count the same stat bonus twice.
+    bonus=stat_gains(p)['health']*(stat_value(p,'health')+stat_value(p,'concept'))
+    delta=bonus-p['stat_hp_bonus']
+    p['stat_hp_bonus']=bonus
+    p['maxhp']+=delta
+    if delta:p['hp']=max(1,min(p['maxhp'],p['hp']+delta))
+    return bool(delta)
 def stat_status(p):
-    return dict(total=None if admin(p) else stat_total(p),remaining=None if admin(p) else stat_remaining(p),allocated=dict(stat_alloc(p)),allowed=list(stat_keys(p['job'])),admin=admin(p),transcendent=p['job'] in TRANSCENDENT_JOBS,normal=int(normal_attack_base(p)*job_config(p)[2]),skill=int(skill_attack_base(p)*job_config(p)[3]),defense=total_defense(p),maxhp=p['maxhp'])
+    return dict(total=None if admin(p) else stat_total(p),remaining=None if admin(p) else stat_remaining(p),allocated=dict(stat_alloc(p)),allowed=list(stat_keys(p['job'])),admin=admin(p),transcendent=p['job'] in TRANSCENDENT_JOBS,level=p['level'],gains=stat_gains(p),normal=int(normal_attack_base(p)*job_config(p)[2]),skill=int(skill_attack_base(p)*job_config(p)[3]),defense=total_defense(p),maxhp=p['maxhp'])
 def stat_reconcile_job(p,old_job):
     a=p['stat_alloc'];job=p['job']
     if job in TRANSCENDENT_JOBS:
-        a['concept']+=a['strength']+a['intelligence'];a['strength']=a['intelligence']=0
+        for k in ('strength','intelligence','health','defense'):
+            a['concept']+=a[k];a[k]=0
     else:
-        # A unified concept point cannot become two independently funded points.
-        # Return concept and unavailable intelligence points to the unspent pool.
+        # Refund unified points rather than multiplying their spent budget.
         a['concept']=0
         if 'intelligence' not in stat_keys(job):a['intelligence']=0
+    sync_stat_hp(p)
+def migrate_stats(p,raw):
+    before=(dict(stat_alloc(p)),p['maxhp'],p['hp'])
+    legacy='stat_hp_bonus' not in raw
+    if legacy:
+        # Before v0.29 only health points granted baked-in HP, at +25 each.
+        p['stat_hp_bonus']=25*stat_value(p,'health')
+    stat_reconcile_job(p,p['job'])
+    return legacy or before!=(stat_alloc(p),p['maxhp'],p['hp'])
 def stat_allocate(p,values):
     if admin(p):return 403,'관리자 무한 능력치에는 스탯 배분이 필요하지 않습니다.'
     if not isinstance(values,dict) or not values or any(k not in stat_keys(p['job']) or type(v) is not int or v<=0 for k,v in values.items()):
@@ -418,7 +441,7 @@ def stat_allocate(p,values):
     spent=sum(values.values())
     if spent>stat_remaining(p):return 400,'남은 스탯 포인트가 부족합니다.'
     for k,v in values.items():p['stat_alloc'][k]+=v
-    hp=values.get('health',0)*STAT_GAINS['health'];p['maxhp']+=hp;p['hp']=min(p['maxhp'],p['hp']+hp)
+    sync_stat_hp(p)
     say(p,f'스탯 {spent:,}포인트 배분 완료! 남은 포인트 {stat_remaining(p):,}');save(p)
     return 200,p['msg']
 
@@ -702,7 +725,8 @@ def level_up(p):
     old=p['level']
     while p['xp']>=p['level']*45:
         p['xp']-=p['level']*45;p['level']+=1;p['maxhp']+=20;p['hp']=p['maxhp'];p['atk']+=8
-    if p['level']>old:effect('level',p,actor=p['name'],amount=p['level'])
+    if p['level']>old:
+        sync_stat_hp(p);p['hp']=p['maxhp'];effect('level',p,actor=p['name'],amount=p['level'])
 def quest_progress(p,m):
     _,quests,_,key,kills=realm_config(p);j=p[key]
     if p['realm']!=m['realm'] or j>=len(quests) or m['kind']!=quests[j][2] or (p['realm']>=2 and p['job']=='novice'):return False
@@ -1232,7 +1256,8 @@ def leaderboard(p):
             else:
                 raw=json.loads(row['data']);q={**default(name),**raw,'name':name}
                 migrate_enhancement(q,raw.get('enhancement_version',1))
-                normalize_gear(q) # read-only migration for ranking old accounts
+                migrate_stats(q,raw) # read-only migration for ranking old accounts
+                normalize_gear(q)
             w,l,d=(q[k] for k in ('pvp_wins','pvp_losses','pvp_draws'))
             total=w+l+d
             entries.append(dict(name=name,level=q['level'],job=job_config(q)[0],admin=admin(q),
