@@ -125,3 +125,7 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - God and Existence are transcendent NPCs, not bosses, required quests, or intended progression targets. “깨라고 만든 게 아니다.”
 - Fatebreaker is the consequence of defying the creator's predetermined fate. Concept signifies defining and creating fate itself rather than merely changing it. The hidden routes are disclosed, but challenging them is optional.
 - Descriptions, NPC cards, job clues, arena labels, guide and release announcement updated; existing stats, prerequisites and combat mechanics unchanged.
+
+## v0.26 — World 4: Ashen Machine Kingdom
+- Complete World 3 to unlock World 4 via the portal or atlas. Ten story chapters, ten enemy types, eleven named NPCs, repeatable quests, duels, and existing high-rank gear drops.
+- Distinct mechanical biomes, rearranged geography, machine architecture and enemy models in 3D and 2D. New jobs are not introduced. Existing progress, equipment, character stats, and divine NPC rules remain intact.

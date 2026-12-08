@@ -56,6 +56,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v023','log','v0.23 · 캐릭터 외형 커스터마이징 & 월드 리뉴얼','무료 외형 변경을 추가했습니다. 체형·피부색·헤어스타일·머리색·눈동자·망토를 선택하고 미리보기 후 저장하세요. 모든 월드 및 결투에서 외형이 공유되며 스탯과 장비는 변하지 않습니다. 비례를 개선한 3D 인체, 얼굴·갑옷 디테일, 월드별 웅장한 건축물과 원경, 자동 그래픽 최적화가 적용됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v024','log','v0.24 · 스탯 포인트 & 초월 직업 강화','레벨당 3 스탯 포인트 지급! 기존 레벨 소급 지급. 힘(+5 기본 공격력), 지능(+8 스킬 공격력, 지정 직업 계열), 건강(+25 최대 HP), 방어력(+4 방어력)을 배분하세요. 운명을 거스르는 자와 개념은 개념 스탯 하나로 힘·지능 효과를 동시에 받으며 모든 일반 직업 계열 스킬·장비를 활용할 수 있습니다(관리자 장비와 권능 말소 해금 조건 유지). PvE/PvP/NPC 결투·전투력 랭킹에 모두 연동됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v025','log','v0.25 · 정해진 운명과 그 너머','신과 존재는 일반 보스가 아닌 초월 NPC입니다. 깨라고 만든 게 아니다. 현재 월드의 정상 성장으로 넘을 수 있도록 설계된 상대가 아니며 필수 공략 대상도 아닙니다. 신을 쓰러뜨린 자에게는 정해진 운명을 거스른 대가로 운명을 거스르는 자가, 존재마저 쓰러뜨린 자에게는 운명을 바꾸는 것을 넘어 직접 정하고 만드는 자라는 의미의 개념이 해금됩니다. 히든 루트는 공개하되 공략을 요구하지 않습니다. 기존 전투 규칙과 능력치는 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v026','log','v0.26 · 월드 4: 잿빛 기계왕국','종언의 지배자를 넘어 잿빛 기계왕국으로! 월드 3 메인 스토리 완료 후 포탈 또는 지도에서 입장할 수 있습니다. 새로운 수도와 10개 사냥터, 몬스터 10종, 스토리 10장, NPC 11명과 의뢰·결투, 기계왕국 전용 3D/2D 테마를 추가했습니다. 신규 직업은 없으며 기존 장비·스탯·스킬·친구·길드를 유지합니다. 신과 존재는 필수 공략 대상이 아닙니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -136,7 +137,7 @@ def appearance_action(p,value):
     p['appearance']=dict(value);save(p);say(p,'외형 저장 완료! 다른 모험가에게도 적용됩니다.')
     return 200,p['msg']
 
-def default(name): return dict(name=name,stat_alloc={'strength':0,'intelligence':0,'concept':0,'health':0,'defense':0},appearance=dict(APPEARANCE_DEFAULT),x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,enhancement_version=2,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,quest3=0,quest3_kills=0,realm3_unlocked=False,update_alerts=True,announcement_seen=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},learned_skills=[],skill_slots=[None,None,None],inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
+def default(name): return dict(name=name,stat_alloc={'strength':0,'intelligence':0,'concept':0,'health':0,'defense':0},appearance=dict(APPEARANCE_DEFAULT),x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,enhancement_version=2,quest=0,quest_kills=0,map_version=2,realm=1,quest2=0,quest2_kills=0,quest3=0,quest3_kills=0,realm3_unlocked=False,quest4=0,quest4_kills=0,realm4_unlocked=False,update_alerts=True,announcement_seen=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},learned_skills=[],skill_slots=[None,None,None],inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
 def migrate_enhancement(p,old_version):
     if old_version>=2:return False
     # Old accounts already include the original flat gains; add only the difference.
@@ -287,10 +288,36 @@ KINDS3=[
  ('종언의 지배자',25000000,15000,500000,60,'oblivion',350000)]
 QUESTS3=[(f'{i+1}장 · {r[1]}의 균열' if i<9 else '월드 3 최종장 · 종언의 지배자',k[0],k[5],8+i if i<9 else 1,k[6]*3,k[3]*3,r[1]) for i,(r,k) in enumerate(zip(REGIONS3[1:],KINDS3))]
 STORY3=['성운의 이상 현상을 조사하고 경계의 첫 인장을 되찾아라.','수정 폐허에 갇힌 기억을 해방하라.','폭풍을 잠재워 하늘길을 열어라.','황금 성전의 타락한 기사들을 제압하라.','공허의 균열에서 세계를 먹는 그림자를 막아라.','운석 거신을 쓰러뜨려 천상의 핵을 회수하라.','시간의 궁전을 뒤틀림에서 구하라.','일식의 어둠을 몰아내라.','천룡의 시험을 통과하라.','모든 인장을 모았다. 종언의 지배자를 쓰러뜨려 세계를 지켜라.']
-REALMS={1:(REGIONS,QUESTS,STORY_TEXT,'quest','quest_kills'),2:(REGIONS2,QUESTS2,STORY2,'quest2','quest2_kills'),3:(REGIONS3,QUESTS3,STORY3,'quest3','quest3_kills')}
-REALM_KINDS={1:KINDS,2:KINDS2,3:KINDS3}
-REALM_NAMES={1:'난리 대륙',2:'각성의 이계',3:'천상의 경계'}
-BOSS_KINDS=('boss','abyss','oblivion')
+# World 4: the machine kingdom. A rearranged geography and a distinct visual identity.
+REGIONS4=[
+ ('town','철의 수도',3200,2000,2900,3500,1700,2300,'#526576'),
+ ('rustwood','녹슨 숲',4100,2600,3700,5200,2400,3700,'#52796b'),
+ ('foundry','용광로 도시',5550,2100,5250,6300,1400,2900,'#a45b3f'),
+ ('archive','기억의 기록소',1900,2900,800,2600,2500,3700,'#6b7297'),
+ ('rail','폐철도 협곡',850,1550,100,1100,600,2400,'#877363'),
+ ('reactor','푸른 동력로',2200,1800,1200,2700,1050,2450,'#3b8990'),
+ ('glass','유리 사막',3900,1000,3700,5000,100,1500,'#b3a38b'),
+ ('frozenlab','동결 연구소',1800,650,1250,2650,100,950,'#9bc0cf'),
+ ('signal','침묵의 송신탑',3200,1150,2700,3650,500,1500,'#6d638b'),
+ ('airship','추락한 공중함대',5600,3350,5250,6300,3000,3900,'#7b8790'),
+ ('engine','영겁의 기관실',5650,750,5100,6300,100,1300,'#87473d')]
+KINDS4=[
+ ('녹슨 추적기',900000,2800,45000,75,'rustwood',42000),
+ ('용광로 집행기',1500000,3900,70000,55,'foundry',65000),
+ ('기억 포식자',2300000,5100,100000,80,'archive',95000),
+ ('철갑 맹수',3400000,6500,140000,90,'rail',130000),
+ ('과부하 파수기',4900000,8200,190000,65,'reactor',180000),
+ ('유리 거신',6800000,10400,260000,45,'glass',240000),
+ ('동결 실험체',9200000,13000,350000,65,'frozenlab',320000),
+ ('신호 교란자',12500000,16500,470000,85,'signal',420000),
+ ('기계 비룡',18000000,21000,650000,85,'airship',600000),
+ ('영겁의 기계왕',120000000,40000,2500000,60,'engine',1800000)]
+QUESTS4=[(f'{i+1}장 · {r[1]}의 비밀' if i<9 else '월드 4 최종장 · 영겁의 기계왕',k[0],k[5],10+i if i<9 else 1,k[6]*3,k[3]*3,r[1]) for i,(r,k) in enumerate(zip(REGIONS4[1:],KINDS4))]
+STORY4=['철의 수도에 비상 신호가 도착했다. 녹슨 추적기들을 막고 실종된 정찰대를 찾아라.','폭주하는 용광로의 집행기를 멈춰 도시를 구하라.','기억을 먹어 치우는 기계에게서 왕국의 기록을 되찾아라.','폐철도의 철갑 맹수를 제압하고 끊긴 수송로를 복구하라.','과부하된 동력로를 안정시켜 수도에 전력을 되돌려라.','유리 사막의 거신이 지키는 핵심 부품을 회수하라.','동결 연구소의 실험체를 막고 기계왕의 기원을 밝혀라.','침묵의 송신탑에서 조종 신호를 끊어라.','추락한 함대의 비룡을 격파하고 기관실의 열쇠를 확보하라.','모든 단서를 모았다. 폭주한 영겁의 기계왕을 쓰러뜨려 왕국을 해방하라.']
+REALMS={1:(REGIONS,QUESTS,STORY_TEXT,'quest','quest_kills'),2:(REGIONS2,QUESTS2,STORY2,'quest2','quest2_kills'),3:(REGIONS3,QUESTS3,STORY3,'quest3','quest3_kills'),4:(REGIONS4,QUESTS4,STORY4,'quest4','quest4_kills')}
+REALM_KINDS={1:KINDS,2:KINDS2,3:KINDS3,4:KINDS4}
+REALM_NAMES={1:'난리 대륙',2:'각성의 이계',3:'천상의 경계',4:'잿빛 기계왕국'}
+BOSS_KINDS=('boss','abyss','oblivion','engine')
 # job: name, description, normal multiplier, skill multiplier, attack range, skill range, cooldown, received damage multiplier, heal percent.
 JOBS={
  'novice':('초보 모험가','전직 전',1,3,82,190,6,1,0),
@@ -595,7 +622,7 @@ def spawn(i):
         while math.hypot(x-r[2],y-r[3])<230:
             x,y=random.uniform(r[4]+80,r[5]-80),random.uniform(r[6]+80,r[7]-80)
     return dict(id=i,realm=realm,name=k[0],x=x,y=y,home_x=x,home_y=y,hp=k[1],maxhp=k[1],dmg=k[2],gold=k[3],speed=k[4],kind=k[5],xp=k[6],cd=0,respawn=0,warning=0,pulse=0,hitters=set())
-for i in range(408): MOBS[i]=spawn(i)
+for i in range(136*len(REALMS)): MOBS[i]=spawn(i)
 def job_config(p):return JOBS.get(p['job'],JOBS['novice'])
 def job_unlocked(p,j):
     # No admin bypass for these two earned unlocks. Both remain unlocked permanently.
@@ -621,15 +648,16 @@ def change_job(p,j):
 
 def portal_options(p):
     realm=p['realm'];options=[]
-    if realm<3:
-        _,quests,_,key,_=realm_config(p)
-        options.append(dict(destination=realm+1,enabled=p[key]>=len(quests) or (realm==2 and p['realm3_unlocked']),requirement=f'월드 {realm} 메인 스토리 완결'))
+    if realm<max(REALMS):
+        dest=next(x for x in world_travel_options(p) if x['destination']==realm+1)
+        options.append(dict(destination=realm+1,enabled=dest['enabled'],requirement=dest['requirement']))
     if realm>1:options.append(dict(destination=realm-1,enabled=True,requirement=''))
     return options
 def world_travel_options(p):
     unlocked2=p['realm2_unlocked'] or p['realm']>=2 or p['quest']>=len(QUESTS)
-    unlocked3=p['realm3_unlocked'] or p['realm']==3 or (unlocked2 and p['quest2']>=len(QUESTS2))
-    return [dict(destination=r,name=REALM_NAMES[r],enabled=bool(unlocked),current=p['realm']==r,requirement='' if unlocked else f'월드 {r-1} 메인 스토리 완결') for r,unlocked in ((1,True),(2,unlocked2),(3,unlocked3))]
+    unlocked3=p['realm3_unlocked'] or p['realm']>=3 or (unlocked2 and p['quest2']>=len(QUESTS2))
+    unlocked4=p['realm4_unlocked'] or p['realm']>=4 or (unlocked3 and p['quest3']>=len(QUESTS3))
+    return [dict(destination=r,name=REALM_NAMES[r],enabled=bool(unlocked),current=p['realm']==r,requirement='' if unlocked else f'월드 {r-1} 메인 스토리 완결') for r,unlocked in ((1,True),(2,unlocked2),(3,unlocked3),(4,unlocked4))]
 def world_travel(p,destination):
     if p['name'] in ARENA_BY_PLAYER:return 403,'결투 중에는 월드 이동을 할 수 없습니다.'
     if type(destination) is not int or destination not in REALMS:return 400,'이동할 월드를 선택하세요.'
@@ -639,7 +667,8 @@ def world_travel(p,destination):
     return arrive_world(p,destination)
 def arrive_world(p,destination):
     if destination>=2 or p['realm']>=2:p['realm2_unlocked']=True
-    if destination==3 or p['realm']==3:p['realm3_unlocked']=True
+    if destination>=3 or p['realm']>=3:p['realm3_unlocked']=True
+    if destination>=4 or p['realm']>=4:p['realm4_unlocked']=True
     p.update(realm=destination,x=3200,y=2000,dx=0,dy=0,move=0)
     effect('portal',p,actor=p['name']);say(p,f'월드 {destination} · {REALM_NAMES[destination]}에 도착했습니다!');save(p)
     return 200,p['msg']
@@ -670,7 +699,7 @@ def quest_progress(p,m):
     if p[kills]>=q[3]:
         p[key]+=1;p[kills]=0;p['xp']+=q[4];p['gold']+=q[5];level_up(p)
         if p[key]==len(quests):
-            msg={1:'월드 1 완결! 수도의 차원 포탈이 열렸습니다!',2:'월드 2 완결! 혼돈의 계승자 해금 · 월드 3 포탈 개방!',3:'월드 3 완결! 천상의 경계 구원 완료!'}[p['realm']]
+            msg={1:'월드 1 완결! 수도의 차원 포탈이 열렸습니다!',2:'월드 2 완결! 혼돈의 계승자 해금 · 월드 3 포탈 개방!',3:'월드 3 완결! 월드 4 포탈 개방!',4:'월드 4 완결! 철의 수도 해방 완료!'}[p['realm']]
         else:msg=q[0]+' 완료! 다음 장: '+quests[p[key]][0]
         say(p,msg+f" (+{q[5]} G)");effect('quest',p,actor=p['name']);return True
     return False
@@ -804,9 +833,10 @@ NPCS={}
 NPC_NAMES=[
  ['훈련교관 루크','숲지기 리나','농부 토마','정찰병 리오','성채 수호자 카일','달빛 사냥꾼 루나','사막 상인 자히르','서리 기사 엘사르','화염 대장장이 이그니스','용 사냥꾼 바론','왕국 사령관 레온'],
  ['각성 교관 아스트라','별빛 예언자 셀레네','유적 탐험가 오르딘','천둥 무사 라칸','흑기사 카르온','그림자 길잡이 녹스','태고의 현자 라움','빙궁 수호자 프리즘','심연 대장군 불카','용왕의 제자 드라코','혼돈의 파수꾼 에레보스'],
- ['천상의 안내자 오리온','성운 관측자 노바','수정 연금술사 크리스','폭풍 지휘관 제피르','황금 기사 아우렐','공허 감시자 벡스','운석 대장장이 메테오','시간의 기록관 에온','일식의 사제 솔라','천룡 수호자 아즈라','종언의 파수꾼 네메시스']
+ ['천상의 안내자 오리온','성운 관측자 노바','수정 연금술사 크리스','폭풍 지휘관 제피르','황금 기사 아우렐','공허 감시자 벡스','운석 대장장이 메테오','시간의 기록관 에온','일식의 사제 솔라','천룡 수호자 아즈라','종언의 파수꾼 네메시스'],
+ ['수도 기술자 아르곤','정찰대장 페린','용광로 감독관 브라스','기록관 메모르','철도 수리공 레일라','동력 연구원 볼트','유리 세공사 실리카','실험실 경비대장 노르','신호 분석가 에코','함대 제독 스틸','기관실 관리인 크로노스']
 ]
-for realm,regions,kinds in [(1,REGIONS,KINDS),(2,REGIONS2,KINDS2),(3,REGIONS3,KINDS3)]:
+for realm,regions,kinds in [(1,REGIONS,KINDS),(2,REGIONS2,KINDS2),(3,REGIONS3,KINDS3),(4,REGIONS4,KINDS4)]:
     for i,r in enumerate(regions):
         k=kinds[max(0,i-1)];nid=f'{realm}:{r[0]}'
         # Safe arrival area; town NPC is close to the spawn.
@@ -814,12 +844,15 @@ for realm,regions,kinds in [(1,REGIONS,KINDS),(2,REGIONS2,KINDS2),(3,REGIONS3,KI
         rank=63 if realm==2 and i==10 else min(63,1+max(0,i-1)*3+(30 if realm==2 else 0))
         lv=1 if realm==1 and i==0 else 3+i*5+(40 if realm==2 else 0)
         if realm==3:rank=min(65,58+i);lv=110+i*12
+        if realm==4:rank=min(65,62+i);lv=230+i*22
         NPCS[nid]=dict(id=nid,name=NPC_NAMES[realm-1][i],realm=realm,region=r[0],region_name=r[1],index=i,x=x,y=y,
           title=('모험의 첫걸음' if i==0 else r[1]+' 토벌 의뢰'),target=k[5],target_name=k[0],goal=1 if i==10 else 3+i//3,
           xp=120+lv*35,gold=90+lv*20,rank=rank,level=lv,job=('warrior','swordsman','mage','archer')[i%4],
           maxhp=95 if realm==1 and i==0 else 100+lv*24,atk=12 if realm==1 and i==0 else 24+lv*9,defense=2 if realm==1 and i==0 else 5+lv*2)
         if realm==3:
             NPCS[nid].update(maxhp=200000+i*240000,atk=900+i*750,defense=150+i*80,xp=12000+i*5000,gold=15000+i*6000)
+        if realm==4:
+            NPCS[nid].update(maxhp=1200000+i*1450000,atk=3500+i*1800,defense=400+i*190,xp=65000+i*30000,gold=80000+i*40000)
 DIVINE_NPCS={'2:god':('신',99999999999,3100,2120,'운명을 거스르는 자',.02,.45),'2:existence':('존재',999999999999,3330,2120,'개념',.01,.65)}
 for nid,(name,hp,x,y,unlock,weak,blast) in DIVINE_NPCS.items():
     NPCS[nid]=dict(id=nid,name=name,realm=2,region='town',region_name='각성의 왕도',index=0,x=x,y=y,title='정해진 운명' if nid=='2:god' else '운명의 경계',lore=('창조자가 넘지 못하도록 정한 운명 그 자체. 그 운명을 거스른 대가가 운명을 거스르는 자다. 깨라고 만든 게 아니다.' if nid=='2:god' else '운명마저 초월한 경계. 이 존재를 넘어선 자는 운명을 바꾸는 것이 아닌 운명을 정하고 만드는 자, 개념이다. 깨라고 만든 게 아니다.'),target='',target_name='',goal=0,xp=0,gold=0,rank=65,level=999 if nid=='2:god' else 9999,job='swordsman',maxhp=hp,atk=0,defense=0,divine=True,unlock_job=unlock,weak_fraction=weak,blast_fraction=blast)
@@ -853,7 +886,7 @@ def npc_progress(p,m):
     if random.random()<(.35 if m['kind'] in BOSS_KINDS else .07):
         kinds=REALM_KINDS[m['realm']]
         index=next((i for i,k in enumerate(kinds) if k[5]==m['kind']),0)
-        rank=min(65,58+index) if m['realm']==3 else 63 if m['realm']==2 and index==9 else min(63,1+index*3+(30 if m['realm']==2 else 0))
+        rank=min(65,62+index) if m['realm']==4 else min(65,58+index) if m['realm']==3 else 63 if m['realm']==2 and index==9 else min(63,1+index*3+(30 if m['realm']==2 else 0))
         gear=loot_item(p,rank)
         if gear:say(p,'아이템 획득! ['+gear['grade']+'] '+gear['name']);effect('purchase',p,actor=p['name'])
 def npc_action(p,act,nid):
@@ -1087,11 +1120,11 @@ def tick():
                 if not m['hp']:
                     if t>=m['respawn']:MOBS[i]=spawn(i)
                     continue
-                possible=[p for p in players if p['realm']==m['realm'] and not in_town(p) and (m['kind'] not in BOSS_KINDS or p[realm_config(p)[3]]>=9 or admin(p))]
+                possible=[p for p in players if p['realm']==m['realm'] and not in_town(p) and (m['kind'] not in BOSS_KINDS or p[realm_config(p)[3]]>=len(realm_config(p)[1])-1 or admin(p))]
                 if m['warning'] and t>=m['warning']:
                     m['warning']=0;effect('bossblast',m,radius=155)
                     for q in possible:
-                        if distance(q,m)<155:damage(q,{1:150,2:450,3:24000}[m['realm']])
+                        if distance(q,m)<155:damage(q,{1:150,2:450,3:24000,4:65000}[m['realm']])
                 if not possible:continue
                 p=min(possible,key=lambda p:distance(p,m));d=distance(p,m)
                 if d>360 or math.hypot(m['x']-m['home_x'],m['y']-m['home_y'])>400:
@@ -1197,7 +1230,7 @@ def announcement_action(p,act,d):
 def snapshot(p):
     t=time.monotonic()
     regions,quests,stories,key,kills=realm_config(p);q=quests[p[key]] if p[key]<len(quests) else None
-    story=dict(description=stories[p[key]] if q else ({1:'수도의 차원 포탈에서 월드 2로 진입하세요.',2:'혼돈을 이겼습니다! 월드 3 포탈이 개방되었습니다.',3:'종언을 물리쳤습니다! 천상의 경계 NPC와 장비 파밍을 즐기세요.'}[p['realm']]),stage=p[key]+1,title=q[0] if q else f"월드 {p['realm']} 스토리 완결",target=q[1] if q else '',goal=q[3] if q else 0,count=p[kills],zone=q[6] if q else '',target_region=q[2] if q else '',total=len(quests),gold=q[5] if q else 0,completed=q is None)
+    story=dict(description=stories[p[key]] if q else ({1:'수도의 차원 포탈에서 월드 2로 진입하세요.',2:'혼돈을 이겼습니다! 월드 3 포탈이 개방되었습니다.',3:'종언을 물리쳤습니다! 월드 4 잿빛 기계왕국으로 진입하세요.',4:'기계왕의 폭주를 막았습니다! 잿빛 기계왕국의 의뢰와 장비 파밍을 즐기세요.'}[p['realm']]),stage=p[key]+1,title=q[0] if q else f"월드 {p['realm']} 스토리 완결",target=q[1] if q else '',goal=q[3] if q else 0,count=p[kills],zone=q[6] if q else '',target_region=q[2] if q else '',total=len(quests),gold=q[5] if q else 0,completed=q is None)
     jobs=[{'id':j,'name':JOBS[j][0],'description':JOBS[j][1],'unlocked':job_unlocked(p,j),'hidden':j in HIDDEN_JOBS,'divine':j=='fatebreaker','clue':HIDDEN_JOBS[j][0] if j in HIDDEN_JOBS else ''} for j in [*BASIC_JOBS,*HIDDEN_JOBS]]
     second_jobs=[dict(id=j,name=JOBS[j][0],description=JOBS[j][1],hidden=parent in HIDDEN_JOBS,unlocked=job_unlocked(p,j),parent=JOBS[parent][0],level=level,chapter=chapter,skill=JOB_SKILLS[j],divine=j=='concept',clue='초월 NPC 존재를 실제로 쓰러뜨린 경우에만 해금 (관리자도 예외 없음) · 깨라고 만든 게 아니다.' if j=='concept' else '') for j,(parent,level,chapter) in SECOND_JOBS.items()]
     guild=MEMBERS.get(p['name'])
