@@ -58,6 +58,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v025','log','v0.25 · 정해진 운명과 그 너머','신과 존재는 일반 보스가 아닌 초월 NPC입니다. 깨라고 만든 게 아니다. 현재 월드의 정상 성장으로 넘을 수 있도록 설계된 상대가 아니며 필수 공략 대상도 아닙니다. 신을 쓰러뜨린 자에게는 정해진 운명을 거스른 대가로 운명을 거스르는 자가, 존재마저 쓰러뜨린 자에게는 운명을 바꾸는 것을 넘어 직접 정하고 만드는 자라는 의미의 개념이 해금됩니다. 히든 루트는 공개하되 공략을 요구하지 않습니다. 기존 전투 규칙과 능력치는 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v026','log','v0.26 · 월드 4: 잿빛 기계왕국','종언의 지배자를 넘어 잿빛 기계왕국으로! 월드 3 메인 스토리 완료 후 포탈 또는 지도에서 입장할 수 있습니다. 새로운 수도와 10개 사냥터, 몬스터 10종, 스토리 10장, NPC 11명과 의뢰·결투, 기계왕국 전용 3D/2D 테마를 추가했습니다. 신규 직업은 없으며 기존 장비·스탯·스킬·친구·길드를 유지합니다. 신과 존재는 필수 공략 대상이 아닙니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v027','log','v0.27 · 불멸 무기 등급','最強5를 넘어서는 일반 유저 최고 무기 등급 불멸1~5가 추가되었습니다. 어드민급은 여전히 관리자 전용 최상위입니다. 불멸 무기는 기존 원격 장비 상점에서 구매하거나 월드 4 메인 퀘스트 2·4·6·8·10장 최초 완료 시 해당 단계의 무기를 획득하고, 해금한 지역 몬스터 사냥 및 NPC 의뢰 보상에서도 드랍됩니다. 방어구 등급과 기존 데이터는 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v028','log','v0.28 · 불멸 방어구','불멸1~5 방어구가 추가되었습니다. 원격 장비 상점 및 월드 4 메인 퀘스트 2·4·6·8·10장 최초 완료 보상으로 획득할 수 있고, 해금 지역 사냥과 NPC 의뢰에서 무기와 방어구가 각각 독립 확률로 드랍됩니다. 기존 무기와 방어구, 강화 및 계정 데이터는 유지됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -538,15 +539,16 @@ FAMILIES.update({
  'concept':('개념','개념의 종언','존재의 법칙갑',230),
 })
 def free_shop(p):return admin(p) or bool(FREE_SHOP_NAME and p['name']==FREE_SHOP_NAME)
-# Preserve existing admin item IDs (:66). Immortal weapon IDs 67–71
+# Preserve existing admin item IDs (:66). Immortal equipment IDs 67–71
 # sort below admin through a separate display rank.
 IMMORTAL_RANKS=tuple(range(67,72))
 IMMORTAL_ATK=(3000,4500,6500,9500,15000)
+IMMORTAL_DEF=(450,650,950,1400,2200)
 IMMORTAL_PRICE=(3000000,8000000,20000000,50000000,120000000)
 def rank_info(rank):
     if rank in IMMORTAL_RANKS:
         i=rank-67
-        return {'rank':rank,'sort_rank':rank,'grade':'불멸'+str(i+1),'color':('#70f3ff','#5bdcfb','#a7d9ff','#c2e9ff','#f0ffff')[i],'atk':IMMORTAL_ATK[i],'defense':0,'price':IMMORTAL_PRICE[i],'weapon_only':True}
+        return {'rank':rank,'sort_rank':rank,'grade':'불멸'+str(i+1),'color':('#70f3ff','#5bdcfb','#a7d9ff','#c2e9ff','#f0ffff')[i],'atk':IMMORTAL_ATK[i],'defense':IMMORTAL_DEF[i],'price':IMMORTAL_PRICE[i]}
     if rank==66:return {'rank':66,'sort_rank':72,'grade':'어드민급','color':GRADE_COLORS[7],'atk':1000000,'defense':1000000,'price':0}
     if not 1<=rank<=65:return None
     grade=(rank-1)//10;number=(rank-1)%10+1
@@ -558,7 +560,7 @@ def item_info(item):
     slot,family,rank=parts
     if slot not in ('weapon','armor') or family not in FAMILIES or not rank.isascii() or not rank.isdigit():return None
     rank=int(rank);r=rank_info(rank)
-    if not r or item!=f'{slot}:{family}:{rank}' or (family=='admin')!=(rank==66) or (r.get('weapon_only') and slot!='weapon'):return None
+    if not r or item!=f'{slot}:{family}:{rank}' or (family=='admin')!=(rank==66):return None
     f=FAMILIES[family];bonus=(r['atk'] if slot=='weapon' else r['defense'])*f[3]//100
     return dict(id=item,slot=slot,family=family,rank=rank,sort_rank=r['sort_rank'],grade=r['grade'],color=r['color'],name=f[1 if slot=='weapon' else 2],bonus=bonus,price=r['price']*f[3]//100)
 def equip_families(p):
@@ -711,8 +713,9 @@ def quest_progress(p,m):
             msg={1:'월드 1 완결! 수도의 차원 포탈이 열렸습니다!',2:'월드 2 완결! 혼돈의 계승자 해금 · 월드 3 포탈 개방!',3:'월드 3 완결! 월드 4 포탈 개방!',4:'월드 4 완결! 철의 수도 해방 완료!'}[p['realm']]
         else:msg=q[0]+' 완료! 다음 장: '+quests[p[key]][0]
         if p['realm']==4 and p[key]%2==0:
-            gear=immortal_loot(p, p[key]//2)
-            if gear:msg+=' · ['+gear['grade']+'] '+gear['name']+' 획득!'
+            for slot in ('weapon','armor'):
+                gear=immortal_loot(p,p[key]//2,slot)
+                if gear:msg+=' · ['+gear['grade']+'] '+gear['name']+' 획득!'
         say(p,msg+f" (+{q[5]} G)");effect('quest',p,actor=p['name']);return True
     return False
 def damage(p,amount):
@@ -873,14 +876,14 @@ def npc_unlocked(p,n):
         return p['realm']==2 and (n['id']=='2:god' or (job_unlocked(p,'fatebreaker') and (base_job(p['job'])=='fatebreaker' or job_unlocked(p,'concept'))))
     return p['realm']==n['realm'] and (admin(p) or n['index']==0 or p[realm_config(p)[3]]>=n['index']-1)
 def npc_near(p,n):return distance(p,n)<=200
-def immortal_loot(p,tier):
-    # One legal weapon, never armor/admin equipment. Prefer current class,
-    # then other usable weapon families so an existing copy is not duplicated.
+def immortal_loot(p,tier,slot='weapon'):
+    # One legal item for the requested slot; never admin equipment.
+    # Prefer current class, then common and other usable families.
     rank=66+max(1,min(5,tier))
     families=sorted(equip_families(p)-{'admin'})
     preferred=p['job'] if p['job'] in families else 'common'
     for family in dict.fromkeys([preferred,'common',*families]):
-        item=f'weapon:{family}:{rank}'
+        item=f'{slot}:{family}:{rank}'
         if item not in p['inventory']:
             p['inventory'].append(item);return item_info(item)
     return None
@@ -888,7 +891,7 @@ def immortal_tier(index):
     return min(5,1+max(0,index)//2)
 def npc_status(p):
     now=time.time()
-    return [n|{'unlocked':npc_unlocked(p,n),'near':npc_near(p,n),'progress':p['npc_quests'].get(n['id']),'cooldown':max(0,int(p['npc_cooldowns'].get(n['id'],0)-now+.999)),'duel_wins':p['npc_duels'].get(n['id'],0),'reward_grade':rank_info(n['rank'])['grade']+'~'+rank_info(min(65,n['rank']+2))['grade']+(' · 확률: 불멸'+str(immortal_tier(n['index']-1))+' 무기' if n['realm']==4 else '')} for n in NPCS.values() if n['realm']==p['realm']]
+    return [n|{'unlocked':npc_unlocked(p,n),'near':npc_near(p,n),'progress':p['npc_quests'].get(n['id']),'cooldown':max(0,int(p['npc_cooldowns'].get(n['id'],0)-now+.999)),'duel_wins':p['npc_duels'].get(n['id'],0),'reward_grade':rank_info(n['rank'])['grade']+'~'+rank_info(min(65,n['rank']+2))['grade']+(' · 확률: 불멸'+str(immortal_tier(n['index']-1))+' 무기·방어구' if n['realm']==4 else '')} for n in NPCS.values() if n['realm']==p['realm']]
 def loot_item(p,rank,span=2):
     # 65 legal player ranks only; never grant admin gear.
     family=p['job'] if p['job'] in FAMILIES and p['job']!='admin' and random.random()<.45 else 'common'
@@ -898,15 +901,23 @@ def loot_item(p,rank,span=2):
 def npc_reward(p,n,duel=False):
     gold=n['gold']//2 if duel else n['gold'];xp=n['xp']//2 if duel else n['xp']
     p['gold']+=gold;p['xp']+=xp;level_up(p)
-    gear=None
-    if n['realm']==4 and not duel and random.random()<.15+.025*n['index']:
-        gear=immortal_loot(p,immortal_tier(n['index']-1))
-    if not gear:gear=loot_item(p,n['rank'],2)
+    drops=[]
+    if n['realm']==4 and not duel:
+        for slot in ('weapon','armor'):
+            if random.random()<.15+.025*n['index']:
+                gear=immortal_loot(p,immortal_tier(n['index']-1),slot)
+                if gear:drops.append(gear)
+    # Preserve the original fallback ordinary loot when no immortal weapon drops.
+    if not any(gear['slot']=='weapon' for gear in drops):
+        gear=loot_item(p,n['rank'],2)
+        if gear:drops.append(gear)
     msg=f'+{gold} G · +{xp} XP'
-    if gear:msg+=' · ['+gear['grade']+'] '+gear['name']
+    if drops:
+        for gear in drops:msg+=' · ['+gear['grade']+'] '+gear['name']
     else:p['gold']+=gold//2;msg+=f' · 중복 장비 대신 +{gold//2} G'
     effect('quest',p,actor=p['name']);return msg
 def npc_progress(p,m):
+    immortal_drops=[]
     for nid,count in list(p['npc_quests'].items()):
         n=NPCS.get(nid)
         if n and n['realm']==m['realm'] and n['target']==m['kind'] and count<n['goal']:
@@ -915,16 +926,22 @@ def npc_progress(p,m):
     if m['realm']==4:
         index=next((i for i,k in enumerate(KINDS4) if k[5]==m['kind']),0)
         # Physical access to a locked region must not skip the story/drop gate.
-        if p['quest4']>=index and random.random()<(.25 if index==9 else .01+.002*index):
-            gear=immortal_loot(p,immortal_tier(index))
-            if gear:
-                say(p,'불멸 무기 드랍! ['+gear['grade']+'] '+gear['name']);effect('purchase',p,actor=p['name']);return
+        if p['quest4']>=index:
+            drops=[]
+            for slot in ('weapon','armor'):
+                if random.random()<(.25 if index==9 else .01+.002*index):
+                    gear=immortal_loot(p,immortal_tier(index),slot)
+                    if gear:drops.append(gear)
+            if drops:
+                immortal_drops=drops
+                say(p,'불멸 장비 드랍! '+' · '.join('['+gear['grade']+'] '+gear['name'] for gear in drops));effect('purchase',p,actor=p['name'])
+                if any(gear['slot']=='weapon' for gear in drops):return
     if random.random()<(.35 if m['kind'] in BOSS_KINDS else .07):
         kinds=REALM_KINDS[m['realm']]
         index=next((i for i,k in enumerate(kinds) if k[5]==m['kind']),0)
         rank=min(65,62+index) if m['realm']==4 else min(65,58+index) if m['realm']==3 else 63 if m['realm']==2 and index==9 else min(63,1+index*3+(30 if m['realm']==2 else 0))
         gear=loot_item(p,rank)
-        if gear:say(p,'아이템 획득! ['+gear['grade']+'] '+gear['name']);effect('purchase',p,actor=p['name'])
+        if gear:say(p,(p['msg']+' · ' if immortal_drops else '')+'아이템 획득! ['+gear['grade']+'] '+gear['name']);effect('purchase',p,actor=p['name'])
 def npc_action(p,act,nid):
     if not isinstance(nid,str) or nid not in NPCS:return 404,'NPC를 찾을 수 없습니다.'
     n=NPCS[nid]
