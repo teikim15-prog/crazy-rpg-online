@@ -129,3 +129,7 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 ## v0.26 — World 4: Ashen Machine Kingdom
 - Complete World 3 to unlock World 4 via the portal or atlas. Ten story chapters, ten enemy types, eleven named NPCs, repeatable quests, duels, and existing high-rank gear drops.
 - Distinct mechanical biomes, rearranged geography, machine architecture and enemy models in 3D and 2D. New jobs are not introduced. Existing progress, equipment, character stats, and divine NPC rules remain intact.
+
+## v0.27 — Immortal weapons
+- Five player weapon-only ranks above 最強5 and below admin; existing rank 66 admin item IDs preserved. Existing armor and class restrictions unchanged.
+- Purchase using existing shop rules, World 4 even-numbered story chapter rewards, unlocked region monster drops and NPC quest chance rewards. No retroactive story rewards; repeatable farming is available.
