@@ -62,6 +62,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v030','log','v0.30 · 대륙 통합 오픈월드','네 개의 지도가 하나의 12,800 × 8,000 대륙으로 연결되었습니다. 44개 지역을 자유롭게 걷거나 지도에서 순간이동하고, 40개 사냥터는 권장 전투력 순으로 확인하세요. 전직은 어디서나 가능하며 기존 직업 해금 조건은 유지됩니다. 길드 기능은 영구 종료되었습니다. 계정, 장비, 스탯, 친구, 결투 및 퀘스트 기록은 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v031','log','v0.31 · 무기 액션 & 1인칭·3인칭','기본 공격의 원형 효과를 제거하고 무기 실제 휘두르기, 활 당기기·발사, 지팡이 시전 모션을 추가했습니다. V 또는 시점 버튼으로 내 캐릭터 중심 1인칭/3인칭 카메라 전환, 화면 드래그로 시선 회전, 모바일 전용 조이스틱과 공격·권능·스킬·회복 버튼을 이용하세요. 일반 사냥과 결투에 적용되며 광역기 위험 경고 및 기존 전투 판정과 능력치는 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v032','log','v0.32 · 무기 사운드 & 그래픽 최적화','검·대검·단검·창·활·지팡이의 고유 공격음과 적중음, 방향성 검기와 발사체·마법 이펙트를 적용했습니다. 광원과 재질을 개선하고 화면 밖 모델, 반복 데이터 전송 및 음원 연산을 줄였습니다. 오픈월드와 PvP 모두 적용됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v033','log','v0.33 · 걷기 애니메이션 & 정밀 충돌','부드러운 보행과 카메라 이동, 실제 지형 기반 충돌 및 벽 미끄러짐, 무기별 전방 근접 판정과 사거리 축소를 적용했습니다. 광역 스킬과 원거리 무기의 기존 판정은 유지됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -182,6 +183,7 @@ def load(name):
     if map_migrated:
         ox,oy=SECTOR_OFFSETS.get(raw.get('realm',1),(0,0));p['x']+=ox;p['y']+=oy
         p['map_version']=3;p['realm']=0
+    p['x'],p['y']=safe_position(p['x'],p['y'])
     if normalize_gear(p) or migrated or stats_migrated or map_migrated:save(p)
     p.update(return_cd=0,travel_cd=0,last=time.monotonic(),dx=0,dy=0,move=0,attack=0,magic=0,skill_cds={},hit=0,chat=0,msg='난리 대륙에 오신 것을 환영합니다!',notice=0); return p
 
@@ -669,6 +671,50 @@ def region_at(p):
         x1,x2,y1,y2=r['bounds']
         if x1<=p['x']<=x2 and y1<=p['y']<=y2:return r['name']
     return '대륙의 길'
+# Geometry-derived static colliders, bucketed for O(local obstacles) queries.
+COLLISION_BOXES=json.loads((ROOT/'static'/'collision.json').read_text())
+COLLISION_GRID=defaultdict(list)
+for box in COLLISION_BOXES:
+    x1,y1,x2,y2=box
+    for gx in range((x1-10)//100,(x2+10)//100+1):
+        for gy in range((y1-10)//100,(y2+10)//100+1):COLLISION_GRID[gx,gy].append(box)
+def blocked(x,y):
+    return any(x1-8<x<x2+8 and y1-8<y<y2+8 for x1,y1,x2,y2 in COLLISION_GRID.get((math.floor(x/100),math.floor(y/100)),()))
+def safe_position(x,y):
+    x,y=clamp(x,25,W-25),clamp(y,25,H-25)
+    if not blocked(x,y):return x,y
+    for radius in range(12,301,12):
+        for i in range(16):
+            a=i*math.tau/16;xx=clamp(x+math.cos(a)*radius,25,W-25);yy=clamp(y+math.sin(a)*radius,25,H-25)
+            if not blocked(xx,yy):return xx,yy
+    return x,y
+def walk_position(x,y,dx,dy):
+    if blocked(x,y):x,y=safe_position(x,y)
+    steps=max(1,math.ceil(max(abs(dx),abs(dy))/5))
+    for _ in range(steps):
+        xx=clamp(x+dx/steps,25,W-25);yy=clamp(y+dy/steps,25,H-25)
+        if not blocked(xx,y):x=xx
+        if not blocked(x,yy):y=yy
+    return x,y
+def weapon_kind(family,job):
+    f=base_job(family or job)
+    if f in ('fatebreaker','concept'):f='chaos'
+    if f in ('mage','priest','chronomancer'):return 'staff'
+    if f=='archer':return 'bow'
+    if f=='assassin':return 'dagger'
+    if f=='dragonknight':return 'spear'
+    if f in ('warrior','chaos','admin','paladin','shadowlord'):return 'greatsword'
+    return 'sword'
+MELEE={'sword':(49,55),'greatsword':(63,65),'dagger':(36,42),'spear':(75,24)}
+def basic_reach(family,job,old):
+    return MELEE.get(weapon_kind(family,job),(old,180))[0]
+def basic_hit(f,g,family,job,aim,old,radius=0):
+    kind=weapon_kind(family,job);dx=g['x']-f['x'];dy=g['y']-f['y'];d=math.hypot(dx,dy)
+    reach,angle=MELEE.get(kind,(old,180))
+    if d>reach+radius:return False
+    if kind not in MELEE:return True
+    if d<=8:return True
+    return (dx*math.sin(aim)-dy*math.cos(aim))/d>=math.cos(math.radians(angle))
 def spawn(i):
     realm,index=divmod(i,136);realm+=1
     idx=min(index//15,9);k=REALM_KINDS[realm][idx];r=REALMS[realm][0][idx+1]
@@ -677,7 +723,7 @@ def spawn(i):
         x,y=random.uniform(r[4]+80,r[5]-80),random.uniform(r[6]+80,r[7]-80)
         while math.hypot(x-r[2],y-r[3])<230:
             x,y=random.uniform(r[4]+80,r[5]-80),random.uniform(r[6]+80,r[7]-80)
-    ox,oy=SECTOR_OFFSETS[realm];x+=ox;y+=oy
+    ox,oy=SECTOR_OFFSETS[realm];x,y=safe_position(x+ox,y+oy)
     return dict(id=i,realm=realm,name=k[0],x=x,y=y,home_x=x,home_y=y,hp=k[1],maxhp=k[1],dmg=k[2],gold=k[3],speed=k[4],kind=k[5],xp=k[6],cd=0,respawn=0,warning=0,pulse=0,hitters=set())
 for i in range(136*len(REALMS)): MOBS[i]=spawn(i)
 def job_config(p):return JOBS.get(p['job'],JOBS['novice'])
@@ -728,7 +774,7 @@ def damage(p,amount):
     if admin(p):p['hp']=p['maxhp'];return
     before=p['hp'];p['hp']=max(0,p['hp']-max(1,int(amount*job_config(p)[7])-total_defense(p)));effect('hurt',p,actor=p['name'],amount=before-p['hp'])
     if p['hp']==0:
-        p['x'],p['y']=nearest_town(p);p['hp']=p['maxhp'];p['dx']=p['dy']=p['move']=0;p['gold']=int(p['gold']*.9);effect('portal',p,actor=p['name']);say(p,'기절! 마을에서 부활했습니다. 골드 10% 감소.');save(p)
+        p['x'],p['y']=safe_position(*nearest_town(p));p['hp']=p['maxhp'];p['dx']=p['dy']=p['move']=0;p['gold']=int(p['gold']*.9);effect('portal',p,actor=p['name']);say(p,'기절! 마을에서 부활했습니다. 골드 10% 감소.');save(p)
 def fight(p,magic=False,sid=None):
     if p['name'] in ARENA_BY_PLAYER:return arena_attack(p,magic,sid)
     t=time.monotonic();key='magic' if magic else 'attack';job=job_config(p)
@@ -745,7 +791,12 @@ def fight(p,magic=False,sid=None):
             if a['name'] not in ARENA_BY_PLAYER and distance(p,a)<260:
                 before=a['hp'];a['hp']=min(a['maxhp'],a['hp']+max(1,int(a['maxhp']*healing)))
                 if a['hp']>before:effect('heal',a,actor=a['name'],amount=a['hp']-before)
-    targets=[m for m in MOBS.values() if m['hp']>0 and distance(p,m)<reach+(20 if m['kind'] in BOSS_KINDS else 0)]
+    aim=p.get('aim',0.);family=item_info(p['equipped']['weapon'])['family']
+    if not magic and not spec:reach=basic_reach(family,p['job'],reach)
+    targets=[m for m in MOBS.values() if m['hp']>0 and (distance(p,m)<reach+(20 if m['kind'] in BOSS_KINDS else 0) if magic or spec or weapon_kind(family,p['job']) not in MELEE else basic_hit(p,m,family,p['job'],aim,job[4],12 if m['kind'] in BOSS_KINDS else 4))]
+    if not magic and not spec and weapon_kind(family,p['job']) in MELEE:
+        targets=[m for m in targets if not any(blocked(p['x']+(m['x']-p['x'])*i/8,p['y']+(m['y']-p['y'])*i/8) for i in range(1,8))]
+        targets=sorted(targets,key=lambda m:distance(p,m))[:2 if weapon_kind(family,p['job'])=='greatsword' else 1]
     target=min(targets,key=lambda m:distance(p,m)) if targets else None
     aim=p.get('aim',0.);family=item_info(p['equipped']['weapon'])['family']
     effect('skill' if magic else 'attack',p,actor=p['name'],job=p['job'],radius=reach,label=spec['name'] if spec else JOB_SKILLS.get(p['job'],'필살기') if magic else '',hits=spec['hits'] if spec else 1,ranker=sid=='authority_null',arrow=bool(spec and spec['arrow']),tx=target['x'] if target else p['x']+math.sin(aim)*reach,ty=target['y'] if target else p['y']-math.cos(aim)*reach,weapon_family=family)
@@ -1038,6 +1089,7 @@ def arena_action(p,act,target=None):
 
 def arena_attack(p,magic=False,sid=None):
     a=ARENAS[ARENA_BY_PLAYER[p['name']]];t=time.monotonic();f=a['fighters'][p['name']];g=next(x for x in a['fighters'].values() if x is not f)
+    f['aim']=p.get('aim',0.)
     code,msg=arena_strike(a,f,g,magic,t,sid)
     if code!=200 and magic:say(p,msg)
     return code,msg
@@ -1048,16 +1100,19 @@ def arena_strike(a,f,g,magic,t,sid=None):
     if t<(cds.get(sid,0) if spec else f[cd]):return 400,'재사용 대기 중입니다.'
     j=JOBS.get(f['job'],JOBS['novice'])
     reach=j[5]*spec['reach'] if spec else j[5] if magic else j[4]
+    family=f.get('gear_family',f['job']);aim=math.atan2(g['x']-f['x'],f['y']-g['y']) if f.get('npc') else f.get('aim',0.)
+    physical=not magic and not spec and weapon_kind(family,f['job']) in MELEE and not (a.get('divine') and f.get('npc'))
+    if physical:reach=basic_reach(family,f['job'],reach)
     cooldown=spec['cd'] if spec else j[6] if magic and not f['admin'] else .27 if f['job'] in TRANSCENDENT_JOBS else .32 if base_job(f['job']) in ('swordsman','assassin','shadowlord') else .45
     if spec:cds[sid]=t+cooldown
     else:f[cd]=t+cooldown
     f['skill' if magic else 'swing']=t+.35
-    a['seq']+=1;event=dict(id=a['seq'],actor=f['name'],job=f['job'],weapon_family=f.get('gear_family',f['job']),label=spec['name'] if spec else JOB_SKILLS.get(f['job'],'필살기') if magic else '',kind='skill' if magic else 'attack',x=f['x'],y=f['y'],radius=reach,amount=0,hits=spec['hits'] if spec else 1,ranker=sid=='authority_null',arrow=bool(spec and spec['arrow']),tx=g['x'],ty=g['y'])
+    a['seq']+=1;event=dict(id=a['seq'],actor=f['name'],job=f['job'],weapon_family=f.get('gear_family',f['job']),label=spec['name'] if spec else JOB_SKILLS.get(f['job'],'필살기') if magic else '',kind='skill' if magic else 'attack',x=f['x'],y=f['y'],radius=reach,amount=0,hits=spec['hits'] if spec else 1,ranker=sid=='authority_null',arrow=bool(spec and spec['arrow']),tx=f['x']+math.sin(aim)*reach if physical else g['x'],ty=f['y']-math.cos(aim)*reach if physical else g['y'])
     healing=spec['heal'] if spec else j[8] if magic else 0
     if healing:
         before=f['hp'];f['hp']=min(f['maxhp'],f['hp']+max(1,int(f['maxhp']*healing)))
         event['heal']=f['hp']-before
-    if distance(f,g)<=reach and not g['admin']:
+    if (basic_hit(f,g,family,f['job'],aim,j[4],5) if physical else distance(f,g)<=reach) and not g['admin']:
         # Same weapon, class multiplier, armor and class defense formula as overworld.
         raw=max(1,int((f.get('skill_atk',f['atk']) if magic or spec else f['atk'])*(j[3]*spec['mult'] if spec else j[3] if magic else j[2])))
         amount=g['hp'] if f['admin'] else min(g['hp'],max(1,int(raw*JOBS.get(g['job'],JOBS['novice'])[7])-g['defense'])*(spec['hits'] if spec else 1))
@@ -1124,11 +1179,11 @@ def arena_tick(t,dt):
                 if a.get('divine'):
                     divine_tick(a,f,target,t,dt);continue
                 j=JOBS[f['job']]
-                if dist>j[4]*.75:
+                if dist>basic_reach(f.get('gear_family',f['job']),f['job'],j[4])*.75:
                     f['x']=clamp(f['x']+dx/max(1,dist)*145*dt,65,895);f['y']=clamp(f['y']+dy/max(1,dist)*145*dt,80,520)
                 if dist<=j[5] and t>=f['skill_cd'] and t>=f.get('silenced_until',0):
                     arena_strike(a,f,target,True,t);f['attack_cd']=max(f['attack_cd'],t+.7)
-                elif a['id'] in ARENAS and dist<=j[4] and t>=f['attack_cd']:arena_strike(a,f,target,False,t)
+                elif a['id'] in ARENAS and dist<=basic_reach(f.get('gear_family',f['job']),f['job'],j[4])+5 and t>=f['attack_cd']:arena_strike(a,f,target,False,t)
                 continue
             p=WORLD[f['name']]
             if t-p['move']<.7:
@@ -1144,7 +1199,7 @@ def tick():
             players=[p for p in active(t) if p['name'] not in ARENA_BY_PLAYER]
             for p in players:
                 if t-p['move']<.7:
-                    p['x']=clamp(p['x']+p['dx']*210*dt,25,W-25);p['y']=clamp(p['y']+p['dy']*210*dt,25,H-25)
+                    p['x'],p['y']=walk_position(p['x'],p['y'],p['dx']*210*dt,p['dy']*210*dt)
             hunters=[p for p in players if not in_town(p)]
             for i,m in list(MOBS.items()):
                 if not m['hp']:
@@ -1159,12 +1214,12 @@ def tick():
                 p=min(possible,key=lambda p:distance(p,m));d=distance(p,m)
                 if d>360 or math.hypot(m['x']-m['home_x'],m['y']-m['home_y'])>400:
                     dx=m['home_x']-m['x'];dy=m['home_y']-m['y'];dist=math.hypot(dx,dy)
-                    if dist>5:m['x']+=dx/dist*m['speed']*dt;m['y']+=dy/dist*m['speed']*dt
+                    if dist>5:m['x'],m['y']=walk_position(m['x'],m['y'],dx/dist*m['speed']*dt,dy/dist*m['speed']*dt)
                     continue
                 if m['kind'] in BOSS_KINDS and d<190 and t>=m['pulse']:
                     m['pulse']=t+5;m['warning']=t+1.4;effect('warning',m,radius=155)
                 if d>30 and not m['warning']:
-                    m['x']+= (p['x']-m['x'])/d*m['speed']*dt;m['y']+=(p['y']-m['y'])/d*m['speed']*dt
+                    m['x'],m['y']=walk_position(m['x'],m['y'],(p['x']-m['x'])/d*m['speed']*dt,(p['y']-m['y'])/d*m['speed']*dt)
                 if d<40 and t>=m['cd']:
                     m['cd']=t+1.2;damage(p,m['dmg'])
             if t-lastsave>8:
@@ -1388,7 +1443,7 @@ class Handler(BaseHTTPRequestHandler):
                 if p:self.send(200,snapshot(p))
                 else:self.errorj(401,'로그인해 주세요.')
             return
-        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/world3d.js':('world3d.js','text/javascript; charset=utf-8'),'/effects.js':('effects.js','text/javascript; charset=utf-8'),'/music/divine-judgment.mp3':('divine-judgment.mp3','audio/mpeg'),'/music/end-of-existence.mp3':('end-of-existence.mp3','audio/mpeg')}
+        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/collision.json':('collision.json','application/json; charset=utf-8'),'/world3d.js':('world3d.js','text/javascript; charset=utf-8'),'/effects.js':('effects.js','text/javascript; charset=utf-8'),'/music/divine-judgment.mp3':('divine-judgment.mp3','audio/mpeg'),'/music/end-of-existence.mp3':('end-of-existence.mp3','audio/mpeg')}
         if path in files:
             name,typ=files[path];self.send(200,(ROOT/'static'/name).read_bytes(),typ)
         else:self.errorj(404,'페이지 없음')
@@ -1465,14 +1520,14 @@ class Handler(BaseHTTPRequestHandler):
             if act=='skill_use':
                 code,msg=use_skill(p,d.get('slot'))
                 if code!=200:return self.errorj(code,msg)
-                return self.send(200,{'ok':True,'msg':msg,'state':combat_snapshot(p,d.get('arena_frame'))})
+                return self.send(200,{'ok':True,'msg':msg,'state':combat_snapshot(p,d.get('arena_frame'),d.get('field_frame'))})
             if p['name'] in ARENA_BY_PLAYER and act in ('attack','magic'):
                 arena_attack(p,act=='magic')
-                return self.send(200,{'ok':True,'msg':p['msg'],'state':combat_snapshot(p,d.get('arena_frame'))})
+                return self.send(200,{'ok':True,'msg':p['msg'],'state':combat_snapshot(p,d.get('arena_frame'),d.get('field_frame'))})
             if p['name'] in ARENA_BY_PLAYER and act=='heal':
                 code,msg=arena_heal(p)
                 if code!=200:return self.errorj(code,msg)
-                return self.send(200,{'ok':True,'msg':msg,'state':combat_snapshot(p,d.get('arena_frame'))})
+                return self.send(200,{'ok':True,'msg':msg,'state':combat_snapshot(p,d.get('arena_frame'),d.get('field_frame'))})
             if p['name'] in ARENA_BY_PLAYER and act not in ('move','attack','magic','chat'):
                 return self.errorj(403,'아레나 대전 중에는 사용할 수 없습니다.')
             if act=='stat_allocate':
@@ -1501,12 +1556,12 @@ class Handler(BaseHTTPRequestHandler):
                 t=time.monotonic()
                 if t<p['return_cd']:say(p,'귀환 재사용 대기 중입니다.')
                 else:
-                    p['x'],p['y']=nearest_town(p);p['dx']=p['dy']=0;p['move']=0;p['return_cd']=t+30;effect('portal',p,actor=p['name']);say(p,'가장 가까운 마을로 귀환했습니다.');save(p)
+                    p['x'],p['y']=safe_position(*nearest_town(p));p['dx']=p['dy']=0;p['move']=0;p['return_cd']=t+30;effect('portal',p,actor=p['name']);say(p,'가장 가까운 마을로 귀환했습니다.');save(p)
             elif act=='travel':
                 rid=d.get('region');r=OPEN_REGION_BY_ID.get(rid) if isinstance(rid,str) else None;t=time.monotonic()
                 if not r:return self.errorj(400,'존재하지 않는 지역입니다.')
                 if t<p['travel_cd']:return self.errorj(429,'이동 대기 중입니다. 잠시 후 다시 시도하세요.')
-                p['x'],p['y']=r['x'],r['y'];p['dx']=p['dy']=0;p['move']=0;p['travel_cd']=t+5;effect('portal',p,actor=p['name']);say(p,r['name']+'에 도착했습니다!');save(p)
+                p['x'],p['y']=safe_position(r['x'],r['y']);p['dx']=p['dy']=0;p['move']=0;p['travel_cd']=t+5;effect('portal',p,actor=p['name']);say(p,r['name']+'에 도착했습니다!');save(p)
             elif act=='job':
                 code,msg=change_job(p,d.get('job'))
                 if code!=200:return self.errorj(code,msg)

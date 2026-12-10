@@ -4,6 +4,20 @@ window.CrazyWorld3D = (() => {
   const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,s)=>a.map(v=>v*s);
   const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const norm=a=>mul(a,1/(Math.hypot(...a)||1));
+  const collisionGrid=new Map();let collisionReady=false;
+  if(typeof fetch==='function')fetch('/collision.json?v=033').then(r=>{if(!r.ok)throw Error('colliders');return r.json();}).then(boxes=>{
+    for(const b of boxes)for(let x=Math.floor((b[0]-10)/100);x<=Math.floor((b[2]+10)/100);x++)for(let y=Math.floor((b[1]-10)/100);y<=Math.floor((b[3]+10)/100);y++){const k=x+':'+y;if(!collisionGrid.has(k))collisionGrid.set(k,[]);collisionGrid.get(k).push(b);}
+    collisionReady=true;
+  }).catch(()=>{});
+  function blocked(x,y){return (collisionGrid.get(Math.floor(x/100)+':'+Math.floor(y/100))||[]).some(b=>x>b[0]-8&&x<b[2]+8&&y>b[1]-8&&y<b[3]+8);}
+  function walkPosition(x,y,dx,dy,w=12800,h=8000){
+    if(!collisionReady||blocked(x,y))return [x,y];
+    const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/5));
+    for(let i=0;i<steps;i++){const xx=clamp(x+dx/steps,25,w-25),yy=clamp(y+dy/steps,25,h-25);if(!blocked(xx,y))x=xx;if(!blocked(x,yy))y=yy;}return [x,y];
+  }
+  function nearbyColliders(x,y,w,h){const result=new Set();for(let a=Math.floor(x/100);a<=Math.floor((x+w)/100);a++)for(let b=Math.floor(y/100);b<=Math.floor((y+h)/100);b++)for(const r of collisionGrid.get(a+':'+b)||[])result.add(r);return result;}
+  const WALK_FRAMES=12, WALK_MS=800;
+  function gaitFrame(p,dist,dt){p.phase=((p.phase||0)+dist/8.4)%1;p.gait=Math.min(1,Math.max(0,(p.gait||0)+(dist>.008?dt*10:-dt*14)));return p.gait>.12?Math.floor(p.phase*WALK_FRAMES):0;}
   function matrixMult(a,b){const out=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)out[c*4+r]+=a[k*4+r]*b[c*4+k];return out;}
   function perspective(aspect){let f=1/Math.tan(Math.PI/4.8),n=.1,z=180;return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(z+n)/(n-z),-1,0,0,2*z*n/(n-z),0]);}
   function view(eye,center){let z=norm(sub(eye,center)),x=norm(cross([0,1,0],z)),y=cross(z,x);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1]);}
@@ -248,7 +262,7 @@ window.CrazyWorld3D = (() => {
   }
   function poseFrame(p,t){return p&&t-p.start<320&&t>=p.start?Math.min(7,1+Math.floor((t-p.start)/46)):0;}
   function playerModel(m,x,z,e,own,t,vel){
-    const a0=avatar(e),walk=Math.min(1,vel*4),stride=Math.sin(t*.013)*.18*walk,body=a0.body==='strong'?1.13:a0.body==='slender'?.87:1;
+    const a0=avatar(e),walk=Math.min(1,vel*4),stride=Math.sin(t/WALK_MS*TAU)*.29*walk,body=a0.body==='strong'?1.13:a0.body==='slender'?.87:1;
     const skin=avatarColor('skin',a0.skin),hair=avatarColor('hair_color',a0.hair_color),iris=avatarColor('eyes',a0.eyes),armor=e.gear_armor_color?color(e.gear_armor_color):C.metal,edge=mix(armor,[1,1,1],.33),leather=color('#252b35'),cloth=color('#384557');
     const shoulders=.40*body,waist=.29*body;
     // Proportional 7.3-head figure, rounded joints, layered plate armor and face.
@@ -258,10 +272,11 @@ window.CrazyWorld3D = (() => {
       m.quad(top,[x,1.65,z-.28],bm,bl,mul(cc,.75));m.quad([x,1.65,z-.28],tr,br,bm,cc);m.quad(bl,bm,[x,.42,z-.40],[bl[0],.43,bl[2]],C.gold);m.quad(bm,br,[br[0],.43,br[2]],[x,.42,z-.40],C.gold);
     }
     for(const side of [-1,1]){
-      const q=side*stride,xx=x+side*.155*body;
-      m.cyl(xx,.11,z+q,.115,.13,.43,leather,8);m.ell(xx,.56,z+q,.125,.11,.14,edge,8,4);
-      m.cyl(xx,.57,z+q*.45,.13,.17,.46,mul(armor,.78),8);m.ell(xx,.14,z+q+.055,.145,.125,.235,leather,8,4);
-      m.box(xx,.26,z+q+.11,.15,.27,.04,armor);m.box(xx,.13,z+q+.14,.23,.045,.055,edge);
+      const q=side*stride,xx=x+side*.155*body,lift=Math.max(0,side*Math.cos(t/WALK_MS*TAU))*.115*walk;
+      const ankle=[xx,.14+lift,z+q],knee=[xx,.57+lift*.35,z+q*.46+.04*walk],hip=[xx,1.05,z];
+      bone(m,ankle,knee,.115,.13,leather);m.ell(...knee,.125,.11,.14,edge,8,4);
+      bone(m,knee,hip,.13,.17,mul(armor,.78));m.ell(xx,.14+lift,z+q+.055,.145,.125,.235,leather,8,4);
+      m.box(xx,.25+lift,z+q+.11,.15,.23,.04,armor);m.box(xx,.13+lift,z+q+.14,.23,.045,.055,edge);
     }
     m.ell(x,1.02,z,waist,.23,.195,cloth,10,5);
     m.ell(x,1.39,z,shoulders,.39,.225,armor,12,7);
@@ -329,8 +344,8 @@ window.CrazyWorld3D = (() => {
   // Software projection of the identical character mesh, cached as a sprite on
   // browsers without WebGL. No per-frame triangle generation or rasterization.
   const spriteCache=new Map();
-  function paintAvatar(canvas,e,angle=0){
-    const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,m=new Mesh();playerModel(m,0,0,e,false,0,0);
+  function paintAvatar(canvas,e,angle=0,walkFrame=0){
+    const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,m=new Mesh();m.low=!!walkFrame;playerModel(m,0,0,e,false,walkFrame?((walkFrame-1)*WALK_MS/6):0,walkFrame?1:0);
     const cos=Math.cos(angle),sin=Math.sin(angle),scale=Math.min(w/2.65,h/2.65)*.93,project=(x,y,z)=>[(x*cos-z*sin)*scale+w/2,h*.91-y*scale+(z*cos+x*sin)*scale*.13,z*cos+x*sin+y*.13];
     c.clearRect(0,0,w,h);const faces=[];
     for(let i=0;i<m.a.length;i+=27){const pts=[0,9,18].map(k=>project(m.a[i+k],m.a[i+k+1],m.a[i+k+2]));const depth=(pts[0][2]+pts[1][2]+pts[2][2])/3;
@@ -340,9 +355,9 @@ window.CrazyWorld3D = (() => {
     faces.sort((a,b)=>a.depth-b.depth);
     for(const face of faces){const [a,b,d]=face.pts;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.lineTo(d[0],d[1]);c.closePath();c.fillStyle=face.col;c.fill();c.strokeStyle=face.col;c.lineWidth=.45;c.stroke();}
   }
-  function sprite(e,angle=-.18,pose=0){
-    angle=Math.round(angle/(Math.PI/4))*(Math.PI/4);const key=JSON.stringify([avatarKey(e),e.job,e.gear_family,e.gear_weapon_color,e.gear_armor_color,angle,pose]);if(spriteCache.has(key)){const v=spriteCache.get(key);spriteCache.delete(key);spriteCache.set(key,v);return v;}
-    const c=document.createElement('canvas');c.width=144;c.height=176;paintAvatar(c,{...e,pose},angle);spriteCache.set(key,c);if(spriteCache.size>96)spriteCache.delete(spriteCache.keys().next().value);return c;
+  function sprite(e,angle=-.18,pose=0,walkFrame=0){
+    angle=Math.round(angle/(Math.PI/4))*(Math.PI/4);const key=JSON.stringify([avatarKey(e),e.job,e.gear_family,e.gear_weapon_color,e.gear_armor_color,angle,pose,walkFrame]);if(spriteCache.has(key)){const v=spriteCache.get(key);spriteCache.delete(key);spriteCache.set(key,v);return v;}
+    const c=document.createElement('canvas');c.width=144;c.height=176;paintAvatar(c,{...e,pose},angle,walkFrame);spriteCache.set(key,c);if(spriteCache.size>96)spriteCache.delete(spriteCache.keys().next().value);return c;
   }
   function create(canvas,overlay){try{
     const gl=canvas.getContext('webgl',{alpha:false,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false});if(!gl)return null;
@@ -363,7 +378,7 @@ window.CrazyWorld3D = (() => {
     const templates=new Map();let templateBytes=0;
     function cached(key,build){if(templates.has(key)){const v=templates.get(key);templates.delete(key);templates.set(key,v);return v;}const mesh=new Mesh();build(mesh);const v=new Float32Array(mesh.a);templates.set(key,v);templateBytes+=v.byteLength;while(templateBytes>32*1024*1024&&templates.size>1){const k=templates.keys().next().value;templateBytes-=templates.get(k).byteLength;templates.delete(k);}return v;}
     let frameBuffer=new Float32Array(262144);
-    function appendModel(data,offset,x,z,angle=0){if(offset+data.length>frameBuffer.length){let grown=new Float32Array(Math.max(frameBuffer.length*2,offset+data.length));grown.set(frameBuffer);frameBuffer=grown;}frameBuffer.set(data,offset);const co=Math.cos(angle),si=Math.sin(angle);for(let i=offset;i<offset+data.length;i+=9){const a=frameBuffer[i],b=frameBuffer[i+2],nx=frameBuffer[i+3],nz=frameBuffer[i+5];frameBuffer[i]=x+a*co+b*si;frameBuffer[i+2]=z-a*si+b*co;frameBuffer[i+3]=nx*co+nz*si;frameBuffer[i+5]=-nx*si+nz*co;}return offset+data.length;}
+    function appendModel(data,offset,x,z,angle=0,nextData=null,blend=0){if(offset+data.length>frameBuffer.length){let grown=new Float32Array(Math.max(frameBuffer.length*2,offset+data.length));grown.set(frameBuffer);frameBuffer=grown;}frameBuffer.set(data,offset);if(nextData&&nextData.length===data.length&&blend>0)for(let i=0;i<data.length;i+=9)for(let j=0;j<6;j++)frameBuffer[offset+i+j]+= (nextData[i+j]-data[i+j])*blend;const co=Math.cos(angle),si=Math.sin(angle);for(let i=offset;i<offset+data.length;i+=9){const a=frameBuffer[i],b=frameBuffer[i+2],nx=frameBuffer[i+3],nz=frameBuffer[i+5];frameBuffer[i]=x+a*co+b*si;frameBuffer[i+2]=z-a*si+b*co;frameBuffer[i+3]=nx*co+nz*si;frameBuffer[i+5]=-nx*si+nz*co;}return offset+data.length;}
     const ctx=overlay.getContext('2d'),smooth=new Map();let buildingHits=[],lastRealm=0,q='high',last=0,camX=160,camZ=100,lastMe=null,lastState=null,ok=true,sceneFog=null,sceneSky=null;
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false;canvas.hidden=true;});canvas.addEventListener('webglcontextrestored',()=>{ok=false;canvas.hidden=true;});
     function buffers(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12);});}
@@ -372,7 +387,7 @@ window.CrazyWorld3D = (() => {
     function visibleModel(x,z,vp,margin=5){const w=vp[3]*x+vp[7]*1.5+vp[11]*z+vp[15];if(w< -margin)return false;const a=vp[0]*x+vp[4]*1.5+vp[8]*z+vp[12],b=vp[1]*x+vp[5]*1.5+vp[9]*z+vp[13];return Math.abs(a)<=Math.max(0,w)*1.25+margin&&Math.abs(b)<=Math.max(0,w)*1.25+margin;}
     function project(p,vp){let [x,y,z]=p,w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];if(w<=0)return null;let a=(vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w,b=(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w;if(Math.abs(a)>1.15||Math.abs(b)>1.15)return null;return [(a+1)*overlay.width/2,(1-b)*overlay.height/2];}
     function label(p,e,own){if(!p)return;let [x,y]=p;ctx.font='700 13px system-ui';ctx.textAlign='center';ctx.strokeStyle='#152422';ctx.lineWidth=3;const text=e.player?e.name+(e.admin?' ADMIN Lv.∞':' Lv.'+e.level+(e.job_name&&e.job!=='novice'?' '+e.job_name:'')):e.name;ctx.strokeText(text,x,y);ctx.fillStyle=own?'#9ef4d7':e.player?'#f6e2af':'#fff0d0';ctx.fillText(text,x,y);let w=['boss','abyss','oblivion','engine'].includes(e.kind)?70:42;ctx.fillStyle='#142323';ctx.fillRect(x-w/2,y+5,w,5);ctx.fillStyle=e.player?'#65d4a1':'#ed7970';ctx.fillRect(x-w/2,y+5,w*clamp(e.hp/e.maxhp,0,1),5);}
-    let activeArenaVP=null;
+    let activeArenaVP=null,moving=false;
     function camera(ownX,ownZ,opt,arena=false){
       const yaw=opt?.yaw||0,pitch=opt?.pitch||0,fx=Math.sin(yaw),fz=-Math.cos(yaw),first=opt?.mode==='first',height=arena?3.25:1.98;
       if(first)return {eye:[ownX,height,ownZ],center:[ownX+fx*10,height+Math.tan(pitch)*10,ownZ+fz*10],first,angle:Math.atan2(fx,fz),pitch};
@@ -395,28 +410,31 @@ window.CrazyWorld3D = (() => {
       const smoothFactor=1-Math.exp(-dt*12);
       let own=smooth.get('p:'+me.name);if(!own)own={x:mx,z:mz,v:0};
       // Predict movement locally and reconcile with authoritative server snapshots.
-      if(next){own.x+=(mx-own.x)*.32;own.z+=(mz-own.z)*.32;}
-      const dir=Math.max(1,Math.hypot(input.x,input.y));own.x=clamp(own.x+input.x/dir*10.5*dt,1.25,state.world.width/20-1.25);own.z=clamp(own.z+input.y/dir*10.5*dt,1.25,state.world.height/20-1.25);
-      if(!input.x&&!input.y){own.x+=(mx-own.x)*smoothFactor;own.z+=(mz-own.z)*smoothFactor;}if(Math.hypot(own.x-mx,own.z-mz)>6){own.x=mx;own.z=mz;}
-      own.v=Math.hypot(input.x,input.y);smooth.set('p:'+me.name,own);
+      if(next){const d=Math.hypot(mx-own.x,mz-own.z);if(d>6||blocked(own.x*20,own.z*20)){own.x=mx;own.z=mz;own.ex=own.ez=0;}else{own.ex=mx-own.x;own.ez=mz-own.z;}}
+      if(own.ex!==undefined){const k=1-Math.exp(-dt*8),ex=own.ex*k,ez=own.ez*k;const [cx,cy]=walkPosition(own.x*20,own.z*20,ex*20,ez*20);own.x=cx/20;own.z=cy/20;own.ex-=ex;own.ez-=ez;}
+      const dir=Math.max(1,Math.hypot(input.x,input.y));const prevX=own.x,prevZ=own.z;const [wx,wy]=walkPosition(own.x*20,own.z*20,input.x/dir*210*dt,input.y/dir*210*dt,state.world.width,state.world.height);own.x=wx/20;own.z=wy/20;
+      if(!input.x&&!input.y){const [px,py]=walkPosition(own.x*20,own.z*20,(mx-own.x)*20*smoothFactor,(mz-own.z)*20*smoothFactor);own.x=px/20;own.z=py/20;}if(Math.hypot(own.x-mx,own.z-mz)>6){own.x=mx;own.z=mz;}
+      own.v=Math.hypot(own.x-prevX,own.z-prevZ)/Math.max(dt,.001);moving=own.v>.25;own.frame=gaitFrame(own,Math.hypot(own.x-prevX,own.z-prevZ),dt);smooth.set('p:'+me.name,own);
       camX+=(own.x-camX)*(1-Math.exp(-dt*7));camZ+=(own.z-camZ)*(1-Math.exp(-dt*7));
-      const cam=camera(camX,camZ,opt),{eye,center}=cam,r=q==='high'?Math.min(1.25,devicePixelRatio||1):.65;
+      const cam=camera(opt?.mode==='first'?own.x:camX,opt?.mode==='first'?own.z:camZ,opt),{eye,center}=cam,r=q==='high'?Math.min(1.25,devicePixelRatio||1):.65;
       const width=Math.max(480,Math.round(canvas.clientWidth*r)),height=Math.max(300,Math.round(canvas.clientHeight*r));
       if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
       const vp=matrixMult(perspective(width/height),view(eye,center));
       const sector=sectorAt(own.x,own.z),th=theme(sector),localBiome=sector!==1&&BIOMES[biomeAt(state.world.regions,own.x*20,own.z*20)?.biome],targetFog=localBiome?color(localBiome.fog):th.fog,targetSky=localBiome?color(localBiome.sky):th.sky;sceneFog=sceneFog?mix(sceneFog,targetFog,Math.min(1,dt*4)):targetFog;sceneSky=sceneSky?mix(sceneSky,targetSky,Math.min(1,dt*4)):targetSky;gl.clearColor(...sceneSky,1);gl.viewport(0,0,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.uniformMatrix4fv(up,false,vp);gl.uniform3fv(ue,eye);gl.uniform3fv(uf,sceneFog);gl.uniform3fv(ul,th.light);gl.uniform1f(ud,q==='high'?1:0);
-      const cX=Math.floor(camX/20),cZ=Math.floor(camZ/20),visibleSectors=new Set();for(let z=Math.max(0,cZ-2);z<=Math.min(19,cZ+2);z++)for(let x=Math.max(0,cX-2);x<=Math.min(31,cX+2);x++){visibleSectors.add(sectorAt(x*20,z*20));if(!visibleModel(x*20+10,z*20+10,vp,42))continue;const ch=getChunk(x,z,state.world.regions);buffers(ch.buffer);gl.drawArrays(gl.TRIANGLES,0,ch.count);}for(const r of visibleSectors){const land=getLand(r);buffers(land.buffer);gl.drawArrays(gl.TRIANGLES,0,land.count);}
+      const cX=Math.floor(camX/20),cZ=Math.floor(camZ/20),visibleSectors=new Set();let newChunks=0;for(let z=Math.max(0,cZ-2);z<=Math.min(19,cZ+2);z++)for(let x=Math.max(0,cX-2);x<=Math.min(31,cX+2);x++){visibleSectors.add(sectorAt(x*20,z*20));if(!visibleModel(x*20+10,z*20+10,vp,42))continue;if(!chunks.has(x+':'+z)&&newChunks++>=(q==='low'?2:4)&&Math.abs(x-cX)+Math.abs(z-cZ)>1)continue;const ch=getChunk(x,z,state.world.regions);buffers(ch.buffer);gl.drawArrays(gl.TRIANGLES,0,ch.count);}for(const r of visibleSectors){const land=getLand(r);buffers(land.buffer);gl.drawArrays(gl.TRIANGLES,0,land.count);}
       let vertexOffset=0;
       for(const n of (state.npcs||[])){if(!n.unlocked||Math.hypot(n.x/20-camX,n.y/20-camZ)>31||!visibleModel(n.x/20,n.y/20,vp))continue;const model=cached('npc:'+n.job,m=>playerModel(m,0,0,{job:n.job,gear_family:'common',gear_weapon_color:'#dbba78',gear_armor_color:'#d4a65c'},false,0,0));vertexOffset=appendModel(model,vertexOffset,n.x/20,n.y/20);}
       const labels=[],seen=new Set();
       let ownPose=0,ownEntity=state.players.find(p=>p.name===me.name)||me;
-      const entities=[...state.players.map(p=>({...p,player:true})),...state.mobs];for(let e of entities){let id=e.player?'p:'+e.name:'m:'+e.id;seen.add(id);let isOwn=e.player&&e.name===me.name,destX=e.x/20,destZ=e.y/20,p=smooth.get(id);if(!p){p={x:destX,z:destZ,v:0,angle:Math.PI};smooth.set(id,p);}if(!isOwn){const dx=destX-p.x,dz=destZ-p.z;p.v=Math.hypot(dx,dz);if(p.v>.08)p.angle=Math.atan2(dx,dz);p.x+=dx*smoothFactor;p.z+=dz*smoothFactor;}else if(own.v>.05){p.angle=Math.atan2(input.x,input.y);}
+      const entities=[...state.players.map(p=>({...p,player:true})),...state.mobs];for(let e of entities){let id=e.player?'p:'+e.name:'m:'+e.id;seen.add(id);let isOwn=e.player&&e.name===me.name,destX=e.x/20,destZ=e.y/20,p=smooth.get(id);if(!p){p={x:destX,z:destZ,v:0,angle:Math.PI};smooth.set(id,p);}if(!isOwn){const dx=destX-p.x,dz=destZ-p.z;p.v=Math.hypot(dx,dz);if(p.v>.08)p.angle=Math.atan2(dx,dz);const ox=p.x,oz=p.z;if(Math.hypot(dx,dz)>8||blocked(p.x*20,p.z*20)){p.x=destX;p.z=destZ;}else{const [px,py]=walkPosition(p.x*20,p.z*20,dx*smoothFactor*20,dz*smoothFactor*20);p.x=px/20;p.z=py/20;}p.frame=gaitFrame(p,Math.hypot(p.x-ox,p.z-oz),dt);}else if(own.v>.05&&(input.x||input.y)){p.angle=Math.atan2(input.x,input.y);}
         const strike=e.player?window.CrazyFX?.attackPose(e.name,t):null,pose=poseFrame(strike,t);if(strike&&pose)p.angle=strike.angle;else if(isOwn&&(cam.first||own.v<.05))p.angle=cam.angle;
         if(isOwn){ownPose=pose;ownEntity=e;if(cam.first)continue;}
         if(Math.hypot(p.x-camX,p.z-camZ)>43||(!isOwn&&!visibleModel(p.x,p.z,vp,8)))continue;
-        const frame=!pose&&p.v>.05?Math.floor(t/95)%7:0,lod=q==='low'||Math.hypot(p.x-camX,p.z-camZ)>18;
-        let model=e.player?cached('p:'+JSON.stringify([e.job,e.gear_family,e.gear_weapon_color,e.gear_armor_color,avatarKey(e),lod,pose,frame,p.v>.05]),m=>{m.low=lod;playerModel(m,0,0,{...e,pose},false,frame*95,p.v>.05?1:0);}):cached('m:'+e.kind+':'+lod+':'+Math.floor(t/120)%6,m=>{m.low=lod;monsterModel(m,0,0,{kind:e.kind,id:0},Math.floor(t/120)%6*220);});
-        vertexOffset=appendModel(model,vertexOffset,p.x,p.z,p.angle||0);if(e.warning){let ring=cached('boss-warning',m=>{m.ring(0,.11,0,7.75,.22,color('#ff4a35'));});vertexOffset=appendModel(ring,vertexOffset,p.x,p.z);}labels.push([project([p.x,e.player?2.55:['boss','abyss','oblivion','engine'].includes(e.kind)?3.9:1.65,p.z],vp),e,isOwn]);}
+        const frame=!pose&&p.gait>.12?p.frame||0:0,lod=q==='low'||Math.hypot(p.x-camX,p.z-camZ)>18;
+        let model=e.player?cached('p:'+JSON.stringify([e.job,e.gear_family,e.gear_weapon_color,e.gear_armor_color,avatarKey(e),lod,pose,frame,p.gait>.12]),m=>{m.low=lod;playerModel(m,0,0,{...e,pose},false,frame*WALK_MS/WALK_FRAMES,p.gait>.12?1:0);}):cached('m:'+e.kind+':'+lod+':'+Math.floor(t/120)%6,m=>{m.low=lod;monsterModel(m,0,0,{kind:e.kind,id:0},Math.floor(t/120)%6*220);});
+        let blendModel=null,blend=0;
+        if(isOwn&&!pose&&p.gait>.12&&!lod){const nf=(frame+1)%WALK_FRAMES;blend=p.phase*WALK_FRAMES-frame;blendModel=cached('p:'+JSON.stringify([e.job,e.gear_family,e.gear_weapon_color,e.gear_armor_color,avatarKey(e),lod,pose,nf,true]),m=>{m.low=false;playerModel(m,0,0,{...e,pose},false,nf*WALK_MS/WALK_FRAMES,1);});}
+        vertexOffset=appendModel(model,vertexOffset,p.x,p.z,p.angle||0,blendModel,blend);if(e.warning){let ring=cached('boss-warning',m=>{m.ring(0,.11,0,7.75,.22,color('#ff4a35'));});vertexOffset=appendModel(ring,vertexOffset,p.x,p.z);}labels.push([project([p.x,e.player?2.55:['boss','abyss','oblivion','engine'].includes(e.kind)?3.9:1.65,p.z],vp),e,isOwn]);}
       for(let k of smooth.keys())if(!seen.has(k)&&k!=='p:'+me.name)smooth.delete(k);
       upload(dynamicBuffer,frameBuffer.subarray(0,vertexOffset));gl.drawArrays(gl.TRIANGLES,0,vertexOffset/9);
       if(cam.first)drawHands(ownEntity,ownPose,cam);
@@ -433,12 +451,12 @@ window.CrazyWorld3D = (() => {
       const key=!!match.divine;if(!arenaBuffers.has(key)){const vertices=new Float32Array(arenaArchitecture(key).a),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);arenaBuffers.set(key,{buffer,count:vertices.length/9});}
       const scale=low?.72:Math.min(1.25,devicePixelRatio||1),width=Math.max(360,Math.round(canvas.clientWidth*scale)),height=Math.max(300,Math.round(canvas.clientHeight*scale));
       if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
-      const self=match.fighters.find(f=>f.name===me.name)||match.fighters[0],selfPos=positions.get(self.name)||self,[sx,,sz]=arenaPoint(selfPos.x,selfPos.y),cam=camera(sx,sz,opt,true),vp=matrixMult(perspective(width/height),view(cam.eye,cam.center));activeArenaVP=vp;
+      const self=match.fighters.find(f=>f.name===me.name)||match.fighters[0],selfPos=positions.get(self.name)||self,[sx,,sz]=arenaPoint(selfPos.x,selfPos.y),cam=camera(sx,sz,opt,true),vp=matrixMult(perspective(width/height),view(cam.eye,cam.center));activeArenaVP=vp;moving=!!selfPos.moving;
       gl.viewport(0,0,width,height);gl.clearColor(...color(key?'#18152c':'#202b40'),1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.uniformMatrix4fv(up,false,vp);gl.uniform3fv(ue,cam.eye);gl.uniform3fv(uf,color(key?'#302641':'#354359'));gl.uniform3fv(ul,[-.45,.88,.4]);gl.uniform1f(ud,low?0:1);
       const scene=arenaBuffers.get(key);buffers(scene.buffer);gl.drawArrays(gl.TRIANGLES,0,scene.count);
-      let offset=0,ownPose=0;for(const f of match.fighters){const pos=positions.get(f.name)||f,[x,,z]=arenaPoint(pos.x,pos.y),own=f.name===me.name,frame0=pos.moving?Math.floor(t/110)%6:0,boss=key&&f.npc,other=match.fighters.find(g=>g.name!==f.name),strike=poses?.get(f.name),pose=poseFrame(strike,t),frame=pose?0:frame0,angle=strike&&pose?strike.angle:own?cam.angle:Math.atan2(other.x-f.x,other.y-f.y);
+      let offset=0,ownPose=0;for(const f of match.fighters){const pos=positions.get(f.name)||f,[x,,z]=arenaPoint(pos.x,pos.y),own=f.name===me.name,frame0=pos.moving?Math.floor((pos.phase||0)*WALK_FRAMES)%WALK_FRAMES:0,boss=key&&f.npc,other=match.fighters.find(g=>g.name!==f.name),strike=poses?.get(f.name),pose=poseFrame(strike,t),frame=pose?0:frame0,angle=strike&&pose?strike.angle:own?cam.angle:Math.atan2(other.x-f.x,other.y-f.y);
         if(own){ownPose=pose;if(cam.first)continue;}
-        const model=cached('arena:'+JSON.stringify([f.job,f.gear_family,f.gear_armor_color,f.gear_weapon_color,avatarKey(f),pose,!!pos.moving,frame,boss,low]),m=>{m.low=low;playerModel(m,0,0,{...f,pose,gear_family:f.gear_family||f.job},false,frame*110,pos.moving?1:0);const scale=boss?2.3:1.65;for(let i=0;i<m.a.length;i+=9){m.a[i]*=scale;m.a[i+1]*=scale;m.a[i+2]*=scale;}});
+        const model=cached('arena:'+JSON.stringify([f.job,f.gear_family,f.gear_armor_color,f.gear_weapon_color,avatarKey(f),pose,!!pos.moving,frame,boss,low]),m=>{m.low=low;playerModel(m,0,0,{...f,pose,gear_family:f.gear_family||f.job},false,frame*WALK_MS/WALK_FRAMES,pos.moving?1:0);const scale=boss?2.3:1.65;for(let i=0;i<m.a.length;i+=9){m.a[i]*=scale;m.a[i+1]*=scale;m.a[i+2]*=scale;}});
         offset=appendModel(model,offset,x,z,angle);
       }
       upload(dynamicBuffer,frameBuffer.subarray(0,offset));gl.drawArrays(gl.TRIANGLES,0,offset/9);if(cam.first)drawHands({...self,gear_family:self.gear_family||self.job},ownPose,cam,1.65);buildingHits=[];return true;
@@ -449,7 +467,7 @@ window.CrazyWorld3D = (() => {
       const m=new Mesh();playerModel(m,0,0,e,false,0,0);m.cyl(0,-.16,0,.86,.86,.13,color('#33435c'),24);m.ring(0,-.025,0,.83,.065,C.gold,32);
       const v=new Float32Array(m.a);upload(dynamicBuffer,v);gl.drawArrays(gl.TRIANGLES,0,v.length/9);return true;
     }
-    return {draw,drawArena,drawPreview,projectArena(x,y,h=0){return activeArenaVP?project(arenaPoint(x,y,h),activeArenaVP):arenaProject(x,y,h);},setQuality(v){q=v;},hitBuilding(e){if(!ok)return null;const r=overlay.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*overlay.width,y=(e.clientY-r.top)/r.height*overlay.height;return buildingHits.find(p=>Math.abs(x-p.x)<40&&Math.abs(y-p.y)<45)?.hit;}};
+    return {draw,drawArena,drawPreview,isMoving:()=>moving,projectArena(x,y,h=0){return activeArenaVP?project(arenaPoint(x,y,h),activeArenaVP):arenaProject(x,y,h);},setQuality(v){q=v;},hitBuilding(e){if(!ok)return null;const r=overlay.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*overlay.width,y=(e.clientY-r.top)/r.height*overlay.height;return buildingHits.find(p=>Math.abs(x-p.x)<40&&Math.abs(y-p.y)<45)?.hit;}};
   }catch(e){console.warn('3D not available',e);return null;}}
-  return {create,weaponKind,poseFrame,BIOMES,biomeAt,arenaProject,AVATAR_DEFAULT,AVATAR_COLORS,avatarKey,paintAvatar,sprite};
+  return {create,weaponKind,poseFrame,BIOMES,biomeAt,arenaProject,AVATAR_DEFAULT,AVATAR_COLORS,avatarKey,paintAvatar,sprite,walkPosition,nearbyColliders};
 })();
