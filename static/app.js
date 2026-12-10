@@ -426,7 +426,7 @@ const appearanceOptions={
  outfit:['의상 스타일',[['armored','기사 갑옷'],['robe','마도사 로브'],['scout','정찰자 코트']]],
  accent:['장식 색상',[['gold','금빛'],['silver','은빛'],['jade','비취'],['ruby','루비'],['azure','청금']]],
  accessory:['액세서리',[['none','없음'],['earrings','귀걸이'],['circlet','티아라'],['scar','흉터'],['pendant','펜던트']]],
- style:['날렵함',[['soft','1단계 · 부드러운 애니'],['sharp','2단계 · 날카로운 애니'],['razor','3단계 · 초날렵 애니']]]
+ style:['날렵함',[['soft','1단계 · 부드러운 애니'],['sharp','2단계 · 자연스러운 애니 (기본)'],['razor','3단계 · 날렵한 애니']]]
 };
 let appearanceAngle=0,appearanceCloseup=false,appearancePose=0,previewAttackStart=0,appearanceRenderer=null,appearanceInitialized=false,appearanceRAF=0;
 for(const [key,[title,options]] of Object.entries(appearanceOptions)){const field=document.createElement('div'),lab=document.createElement('label'),sel=document.createElement('select');field.className='appearance-field';lab.textContent=title;lab.htmlFor='appearance-'+key;sel.id=lab.htmlFor;for(const [value,name] of options){const opt=document.createElement('option');opt.value=value;opt.textContent=name;sel.append(opt);}field.append(lab,sel);$('appearanceFields').append(field);sel.onchange=queueAppearance;}
@@ -445,7 +445,7 @@ $('appearanceLeft').onclick=()=>{appearanceAngle-=Math.PI/4;queueAppearance();};
 $('appearanceRight').onclick=()=>{appearanceAngle+=Math.PI/4;queueAppearance();};
 $('appearanceZoom').onclick=()=>{appearanceCloseup=!appearanceCloseup;$('appearanceZoom').textContent=appearanceCloseup?'전신 보기':'얼굴 확대';queueAppearance();};
 $('appearanceRandom').onclick=()=>{for(const [key,[,opts]] of Object.entries(appearanceOptions))$('appearance-'+key).value=opts[Math.floor(Math.random()*opts.length)][0];queueAppearance();};
-$('appearanceAnime').onclick=()=>{const v=selectedAppearance();setAppearance({...v,style:'razor',body:'slender',face:'sharp',hair:'asym',outfit:'scout'});queueAppearance();};
+$('appearanceAnime').onclick=()=>{const v=selectedAppearance();setAppearance({...v,style:'sharp',body:'balanced',face:'classic'});queueAppearance();};
 $('appearanceAttack').onclick=()=>{if(previewAttackStart)return;appearanceCloseup=false;$('appearanceZoom').textContent='얼굴 확대';previewAttackStart=performance.now();const start=previewAttackStart;function play(t){if(previewAttackStart!==start)return;if($('appearancePanel').hidden){previewAttackStart=0;appearancePose=0;return;}const pose=window.CrazyWorld3D.poseFrame({start},t);if(appearancePose!==pose){appearancePose=pose;queueAppearance();}if(t-start<320)requestAnimationFrame(play);else{previewAttackStart=0;appearancePose=0;queueAppearance();}}requestAnimationFrame(play);};
 
 let previewPointer=null;

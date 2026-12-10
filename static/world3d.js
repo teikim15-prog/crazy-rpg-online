@@ -217,13 +217,13 @@ window.CrazyWorld3D = (() => {
     return m;
   }
   const advanced={berserker:'warrior',swordmaster:'swordsman',archmage:'mage',windranger:'archer',nightblade:'assassin',highpriest:'priest',dragonemperor:'dragonknight',abyssmonarch:'shadowlord',timeoverlord:'chronomancer',celestialguard:'paladin',chaossovereign:'chaos',fatebreaker:'chaos',concept:'chaos'};
-  const AVATAR_DEFAULT={body:'balanced',skin:'warm',hair:'short',hair_color:'brown',eyes:'brown',cloak:'navy',face:'classic',outfit:'armored',accent:'gold',accessory:'none',style:'razor'};
+  const AVATAR_DEFAULT={body:'balanced',skin:'warm',hair:'short',hair_color:'brown',eyes:'brown',cloak:'navy',face:'classic',outfit:'armored',accent:'gold',accessory:'none',style:'sharp'};
   const AVATAR_COLORS={skin:{fair:'#ebc5ad',warm:'#c99673',tan:'#a97551',deep:'#704633',porcelain:'#f2d9c5',olive:'#bd9874'},hair_color:{black:'#24202a',brown:'#51372d',blond:'#c5a15f',silver:'#c6cbd4',auburn:'#8a422d',rose:'#b5788c',midnight:'#263954',white:'#e3dfd3'},eyes:{brown:'#77482d',blue:'#4389bd',green:'#5b9a70',gray:'#7e8c9c',violet:'#9770bd',amber:'#d99a43',ice:'#83c8d5'},cloak:{navy:'#263957',crimson:'#752e43',forest:'#294d42',ivory:'#c6b89e',obsidian:'#26232f',azure:'#315e8a',plum:'#69436d'},accent:{gold:'#d8b36a',silver:'#c8d4e1',jade:'#71c5af',ruby:'#be5865',azure:'#669fd9'}};
   function avatar(e){return {...AVATAR_DEFAULT,...e.appearance};}
   function avatarKey(e){const a=avatar(e);return Object.keys(AVATAR_DEFAULT).map(k=>a[k]).join(':');}
   function avatarColor(k,v){return color(AVATAR_COLORS[k][v]||AVATAR_COLORS[k][AVATAR_DEFAULT[k]]);}
   // Weapon rig: articulated shoulder, elbow, hand and blade, not a ground attack marker.
-  const animeSharp=a=>a.style==='soft'?1:a.style==='sharp'?2:3;
+  const animeSharp=a=>a.style==='soft'?.60:a.style==='razor'?1.65:1.05;
   const attackU=p=>[0,0,.095,.22,.58,.76,.90,1][p]||0;
   const weaponKind=e=>{const family=advanced[e.gear_family]||e.gear_family||advanced[e.job]||e.job||'common';return ['mage','priest','chronomancer'].includes(family)?'staff':family==='archer'?'bow':family==='assassin'?'dagger':family==='dragonknight'?'spear':['warrior','chaos','admin','paladin','shadowlord'].includes(family)?'greatsword':'sword';};
   function orient(m,start,origin,axis){
@@ -277,15 +277,15 @@ window.CrazyWorld3D = (() => {
   function poseFrame(p,t){const d=p?t-p.start:-1;if(d<0||d>=320)return 0;return d<37?1:d<77?2:d<112?3:d<155?4:d<210?5:d<274?6:7;}
   // Tapered, hand-built anime hair locks with a lit ridge and a dark edge.
   function hairLock(m,root,tip,w,co){const axis=sub(tip,root),mid=add(root,mul(axis,.43)),side=norm(cross(axis,[0,0,1])),l=add(mid,mul(side,w)),r=add(mid,mul(side,-w)),ridge=add(mid,[0,0,.036]);m.tri(root,l,ridge,mul(co,.90));m.tri(root,ridge,r,mix(co,[1,1,1],.13));m.tri(l,tip,ridge,mul(co,.78));m.tri(ridge,tip,r,co);}
-  function animeEye(m,x,y,z,side,iris,hair,sharp){const o=.009*sharp,w=.057+.002*sharp,h=.027-.002*sharp,f=[x-w,y-side*o,z],g=[x+w,y+side*o,z],t=[x+.009*side,y+h,z+.009],b=[x-.006*side,y-h*.73,z+.006],ink=mul(hair,.36),light=color('#fff7e9');
+  function animeEye(m,x,y,z,side,iris,hair,sharp){const o=.005*sharp,w=.057+.001*sharp,h=.030-.0015*sharp,f=[x-w,y-side*o,z],g=[x+w,y+side*o,z],t=[x+.009*side,y+h,z+.009],b=[x-.006*side,y-h*.73,z+.006],ink=mul(hair,.36),light=color('#fff7e9');
     m.tri(f,g,t,light,[0,0,1]);m.tri(f,b,g,light,[0,0,1]);m.ell(x,y,z+.017,.023,.026-.001*sharp,.009,iris,9,5);m.ell(x,y,z+.024,.011,.017,.006,color('#171825'),7,4);m.ell(x-.007,y+.010,z+.029,.005,.006,.003,color('#ffffff'),5,3);
     const ff=[f[0],f[1],z+.008],gg=[g[0],g[1],z+.008],tt=[t[0],t[1],z+.013];m.quad(ff,tt,[tt[0],tt[1]+.010,tt[2]],[ff[0],ff[1]+.004,ff[2]],ink,[0,0,1]);m.quad(tt,gg,[gg[0]+side*.010,gg[1]+.009,gg[2]],[tt[0],tt[1]+.010,tt[2]],ink,[0,0,1]);
-    m.tri([x-w,y+.060-side*.010,z+.004],[x+w,y+.063+side*.012*sharp,z+.004],[x+.012*side,y+.052,z+.012],mul(hair,.67),[0,0,1]);}
+    m.tri([x-w,y+.058-side*.004,z+.004],[x+w,y+.060+side*.005*sharp,z+.004],[x+.012*side,y+.052,z+.012],mul(hair,.67),[0,0,1]);}
   
   function playerModel(m,x,z,e,own,t,vel){
     const a0=avatar(e),sharp=animeSharp(a0),phase=e.pose||0,u=attackU(phase),strike=phase?Math.sin(Math.PI*u):0,walk=phase?0:Math.min(1,vel*4),stride=Math.sin(t/WALK_MS*TAU)*.34*walk,body=(a0.body==='strong'?1.13:a0.body==='slender'?.87:1)*(1-.035*sharp);
     const skin=avatarColor('skin',a0.skin),hair=avatarColor('hair_color',a0.hair_color),iris=avatarColor('eyes',a0.eyes),armor=e.gear_armor_color?color(e.gear_armor_color):C.metal,edge=mix(armor,[1,1,1],.33),leather=color('#252b35'),cloth=color('#384557');
-    const shoulders=.36*body,waist=(.235-.012*sharp)*body,trim=avatarColor('accent',a0.accent),fabric=mix(avatarColor('cloak',a0.cloak),color('#25354c'),.25),faceW=(a0.face==='soft'?.179:a0.face==='sharp'?.159:.170)-sharp*.004,faceH=.218,robe=a0.outfit==='robe',scout=a0.outfit==='scout';
+    const shoulders=.36*body,waist=(.235-.008*sharp)*body,trim=avatarColor('accent',a0.accent),fabric=mix(avatarColor('cloak',a0.cloak),color('#25354c'),.25),faceW=(a0.face==='soft'?.179:a0.face==='sharp'?.166:.174)-sharp*.002,faceH=.218,robe=a0.outfit==='robe',scout=a0.outfit==='scout';
 
     // Proportional 7.3-head figure, rounded joints, layered plate armor and face.
     m.disc(x,.045,z,.57,.38,color('#34463d'),14);
@@ -313,7 +313,7 @@ window.CrazyWorld3D = (() => {
     m.box(x,1.05,z+.195,.55*body,.11,.065,leather);m.box(x,1.052,z+.25,.13,.11,.04,trim);
     m.cyl(x,1.66,z,.10,.11,.18,skin,8);
     const faceStart=m.a.length;m.ell(x,1.96,z,faceW,faceH,.147,skin,20,12);
-    for(let i=faceStart;i<m.a.length;i+=9){const y=m.a[i+1],f=clamp((1.96-y)/.22,0,1);m.a[i]=x+(m.a[i]-x)*(1-f*(.22+sharp*.12));m.a[i+2]+=f*.036;}
+    for(let i=faceStart;i<m.a.length;i+=9){const y=m.a[i+1],f=clamp((1.96-y)/.22,0,1);m.a[i]=x+(m.a[i]-x)*(1-f*(.14+sharp*.075));m.a[i+2]+=f*.036;}
     
     for(const side of [-1,1]){
       const xx=x+side*.071;m.ell(x+side*(faceW+.009),1.94,z,.033,.063,.033,skin,7,4);
@@ -404,7 +404,7 @@ window.CrazyWorld3D = (() => {
   function create(canvas,overlay){try{
     const gl=canvas.getContext('webgl',{alpha:false,antialias:!(typeof navigator!=='undefined'&&navigator.hardwareConcurrency<=4),powerPreference:'high-performance',preserveDrawingBuffer:false});if(!gl)return null;
     const vert='attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;uniform mat4 uVP;uniform mediump vec3 uEye;uniform vec4 uModel;varying vec3 vC;varying vec3 vN;varying vec3 vP;varying float vD;void main(){float c=uModel.z,s=uModel.w;vec3 p=vec3(aPosition.x*c+aPosition.z*s+uModel.x,aPosition.y,-aPosition.x*s+aPosition.z*c+uModel.y);gl_Position=uVP*vec4(p,1.);vP=p;vC=aColor;vN=vec3(aNormal.x*c+aNormal.z*s,aNormal.y,-aNormal.x*s+aNormal.z*c);vD=length(p-uEye);}';
-    const frag='precision mediump float;varying vec3 vC;varying vec3 vN;varying vec3 vP;varying float vD;uniform vec3 uFog;uniform vec3 uLight;uniform mediump vec3 uEye;uniform float uDetail;uniform float uAnime;void main(){vec3 n=normalize(vN);vec3 l=normalize(uLight);float ndl=dot(n,l);float hemi=.53+.16*n.y;float sun=smoothstep(-.25,.80,ndl);vec3 c=vC*(hemi+.53*sun)*mix(vec3(.83,.92,1.10),vec3(1.12,1.04,.91),sun);if(uDetail>.5){vec3 v=normalize(uEye-vP);float rim=1.-max(0.,dot(n,v));float spec=pow(max(0.,dot(n,normalize(l+v))),24.);float grain=fract(dot(floor(vP.xz*17.),vec2(.75488,.56984)));float detail=smoothstep(.68,.99,n.y)*(1.-smoothstep(4.,23.,vD));c*=1.+(grain-.5)*.105*detail;c+=vec3(.18,.16,.13)*spec+uFog*rim*rim*.12;}if(uAnime>.5){float toon=.61+.17*smoothstep(-.17,-.10,ndl)+.25*smoothstep(.40,.49,ndl);float facing=max(0.,dot(n,normalize(uEye-vP)));float outline=smoothstep(.035,.19,facing);vec3 ink=vC*toon*mix(vec3(.77,.85,1.04),vec3(1.08,1.04,.95),sun);c=mix(ink*.58,ink,outline);c+=vec3(.11,.10,.08)*smoothstep(.79,.82,ndl)*outline;}float fog=smoothstep(24.,82.,vD);c=mix(c,uFog,fog*.90);gl_FragColor=vec4(clamp(c,0.,1.),1.);}';
+    const frag='precision mediump float;varying vec3 vC;varying vec3 vN;varying vec3 vP;varying float vD;uniform vec3 uFog;uniform vec3 uLight;uniform mediump vec3 uEye;uniform float uDetail;uniform float uAnime;void main(){vec3 n=normalize(vN);vec3 l=normalize(uLight);float ndl=dot(n,l);float hemi=.53+.16*n.y;float sun=smoothstep(-.25,.80,ndl);vec3 c=vC*(hemi+.53*sun)*mix(vec3(.83,.92,1.10),vec3(1.12,1.04,.91),sun);if(uDetail>.5){vec3 v=normalize(uEye-vP);float rim=1.-max(0.,dot(n,v));float spec=pow(max(0.,dot(n,normalize(l+v))),24.);float grain=fract(dot(floor(vP.xz*17.),vec2(.75488,.56984)));float detail=smoothstep(.68,.99,n.y)*(1.-smoothstep(4.,23.,vD));c*=1.+(grain-.5)*.105*detail;c+=vec3(.18,.16,.13)*spec+uFog*rim*rim*.12;}if(uAnime>.5){float toon=.65+.15*smoothstep(-.20,-.08,ndl)+.22*smoothstep(.37,.53,ndl);float facing=max(0.,dot(n,normalize(uEye-vP)));float outline=smoothstep(.035,.19,facing);vec3 ink=vC*toon*mix(vec3(.77,.85,1.04),vec3(1.08,1.04,.95),sun);c=mix(ink*.70,ink,outline);c+=vec3(.11,.10,.08)*smoothstep(.79,.82,ndl)*outline;}float fog=smoothstep(24.,82.,vD);c=mix(c,uFog,fog*.90);gl_FragColor=vec4(clamp(c,0.,1.),1.);}';
     function compile(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
     const program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vert));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,frag));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null;
     const attrs=['aPosition','aNormal','aColor'].map(n=>gl.getAttribLocation(program,n));const up=gl.getUniformLocation(program,'uVP'),ue=gl.getUniformLocation(program,'uEye'),uf=gl.getUniformLocation(program,'uFog'),ul=gl.getUniformLocation(program,'uLight'),ud=gl.getUniformLocation(program,'uDetail'),um=gl.getUniformLocation(program,'uModel'),ua=gl.getUniformLocation(program,'uAnime');gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.clearColor(.28,.39,.37,1);
