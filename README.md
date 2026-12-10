@@ -152,3 +152,9 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - Articulated sword, greatsword, daggers, spear, bow and staff models with bounded cached action poses; no basic attack ground rings in overworld or duels. Retain damage and danger telegraphs.
 - Third-person follow camera and first-person weapon view, V toggle, drag to look, camera-relative WASD. Same camera projection for arena labels and effects.
 - Responsive touch HUD with independent analog stick, hold-to-attack, class power, recovery and three skill buttons. Canvas 2D compatibility keeps animated sprites if WebGL is unavailable. Existing game data and combat calculations unchanged.
+
+### v0.32 — Weapon audio, lighting and low-latency rendering
+- Original cached weapon clips for sword, greatsword, dagger, spear, bow and staff, with attack/impact variants and a 10-voice limit.
+- Directional blade trails, projectile/magic trails and directional hit sparks in the field and arena.
+- Directional/ambient light, metallic highlights and fog; conservative view culling, mesh LOD and reusable GPU buffers.
+- Backward-compatible compact field movement snapshots between full state updates; unchanged persistent player data, combat rules, items and quests.

@@ -46,21 +46,45 @@ window.CrazyFX=(()=>{
   function setMusic(on){bgm=on;updateMusicMix();if(on)startBattle();}
   function tone(f,end,dur,amp=.1,type='sine',delay=0,bus=master){
     if(!ac||ac.state!=='running'||!enabled||!bus)return;
-    const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(Math.max(20,f),t);o.frequency.exponentialRampToValueAtTime(Math.max(20,end),t+dur);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,amp),t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(bus);o.start(t);o.stop(t+dur+.03);
+    const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(Math.max(20,f),t);o.frequency.exponentialRampToValueAtTime(Math.max(20,end),t+dur);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,amp),t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(bus);o.start(t);o.stop(t+dur+.03);o.onended=()=>{o.disconnect();g.disconnect();};
   }
   function burst(dur,amp=.1,freq=1200,delay=0){
     if(!ac||ac.state!=='running'||!enabled||!noise)return;
-    const t=ac.currentTime+delay,n=ac.createBufferSource(),g=ac.createGain(),filter=ac.createBiquadFilter();n.buffer=noise;filter.type='lowpass';filter.frequency.setValueAtTime(freq,t);filter.frequency.exponentialRampToValueAtTime(Math.max(100,freq*.28),t+dur);g.gain.setValueAtTime(Math.max(.0002,amp),t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);n.connect(filter);filter.connect(g);g.connect(master);n.start(t);n.stop(t+dur);
+    const t=ac.currentTime+delay,n=ac.createBufferSource(),g=ac.createGain(),filter=ac.createBiquadFilter();n.buffer=noise;filter.type='lowpass';filter.frequency.setValueAtTime(freq,t);filter.frequency.exponentialRampToValueAtTime(Math.max(100,freq*.28),t+dur);g.gain.setValueAtTime(Math.max(.0002,amp),t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);n.connect(filter);filter.connect(g);g.connect(master);n.start(t);n.stop(t+dur);n.onended=()=>{n.disconnect();filter.disconnect();g.disconnect();};
+  }
+  // Original, cached PCM weapon sounds. One source per swing instead of a graph of oscillators.
+  const clips=new Map(),voices=new Set();
+  const weaponKind=e=>window.CrazyWorld3D?.weaponKind({gear_family:e.weapon_family,job:e.job})||'sword';
+  function weaponClip(kind,impact){
+    const key=kind+':'+impact;if(clips.has(key))return clips.get(key);
+    const rate=22050,duration=impact?.18:kind==='staff'?.48:kind==='bow'?.34:kind==='greatsword'?.36:kind==='dagger'?.19:.27;
+    const buffer=ac.createBuffer(1,Math.ceil(rate*duration),rate),data=buffer.getChannelData(0);
+    let seed=98765,lp=0,phase=0;
+    for(let i=0;i<data.length;i++){
+      const t=i/rate,u=t/duration,env=Math.sin(Math.PI*u)**.75*(1-u*.62);seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const n=seed/2147483648-1;lp+=((kind==='greatsword'?.065:.21)*(n-lp));const hiss=n-lp;
+      let v=0;
+      if(impact){const decay=Math.exp(-t*24);v=(.32*lp+.20*hiss)*decay+.28*Math.sin(2*Math.PI*({staff:430,bow:220,sword:124,greatsword:75,dagger:250,spear:170}[kind]||95)*t)*Math.exp(-t*35);if(kind==='sword'||kind==='dagger'||kind==='spear'||kind==='greatsword')v+=.16*Math.sin(2*Math.PI*({sword:1830,greatsword:920,dagger:2480,spear:1450}[kind]||1830)*t)*Math.exp(-t*38);}
+      else if(kind==='bow'){phase+=2*Math.PI*(1450-1050*u)/rate;v=.32*Math.sin(phase)*env+.32*hiss*Math.exp(-t*65)+.28*Math.sin(2*Math.PI*180*t)*Math.exp(-t*46);}
+      else if(kind==='staff'){phase+=2*Math.PI*(220+1200*Math.sin(Math.PI*u))/rate;v=env*(.28*Math.sin(phase)+.16*Math.sin(phase*1.51)+.09*Math.sin(phase*2.04)+.08*hiss);}
+      else {const heavy=kind==='greatsword',quick=kind==='dagger',thrust=kind==='spear';phase+=2*Math.PI*((heavy?190:thrust?510:quick?960:630)*(1-.72*u))/rate;const sweep=quick?.55+.45*Math.cos(u*14):env;v=(heavy?lp*.72:hiss*.47)*env*sweep+.20*Math.sin(phase)*env+.10*Math.sin(phase*3.2)*env*(1-u);}
+      data[i]=Math.max(-1,Math.min(1,v*Math.min(1,i/100,(data.length-i)/130)));
+    }
+    clips.set(key,buffer);return buffer;
+  }
+  function playWeapon(e,a,impact=false){
+    const kind=weaponKind(e);if(voices.size>=10){const oldest=voices.values().next().value;try{oldest.stop();}catch{}voices.delete(oldest);}
+    const source=ac.createBufferSource(),gain=ac.createGain();source.buffer=weaponClip(kind,impact);gain.gain.value=a*(impact?.64:.88);source.connect(gain);gain.connect(master);voices.add(source);source.onended=()=>{voices.delete(source);source.disconnect();gain.disconnect();};source.start();
   }
   function sound(e,atten=1){
     if(!enabled||!ac||ac.state!=='running')return;const t=now(),k=e.kind;
     const min=k==='hit'?70:k==='hurt'?100:k==='attack'?65:k==='defeat'?120:40;
-    if(t-(lastSound[k]||-10000)<min)return;lastSound[k]=t;
+    const soundKey=k+':'+(atten>=.95?'self':'near');if(t-(lastSound[soundKey]||-10000)<min)return;lastSound[soundKey]=t;
     const a=clamp(atten,.05,1);
     switch(k){
-      case 'attack':burst(.16,.16*a,2300);tone(270,90,.15,.08*a,'triangle');break;
-      case 'skill':{if(e.ranker){burst(.45,.24*a,700);tone(55,28,.55,.23*a,'triangle');tone(880,110,.6,.13*a,'sawtooth',.12);break;}const j=advanced[e.job]||e.job;if(j==='mage'||j==='chronomancer'||j==='chaos'){tone(210,880,.28,.12*a,'triangle');tone(660,120,.36,.1*a,'triangle',.09);burst(.28,.18*a,1800,.12);}else if(j==='archer'){for(let i=0;i<(e.arrow?Math.min(e.hits,12):3);i++)tone(1100,220,.15,.09*a,'triangle',i*.055);burst(.22,.07*a,2500);}else if(j==='priest'||j==='paladin'){[523,659,784].forEach((f,i)=>tone(f,f*1.1,.48,.1*a,'sine',i*.07));}else{burst(.3,.21*a,2000);tone(120,38,.34,.18*a,'triangle');tone(430,110,.24,.09*a,'sawtooth',.05);}break;}
-      case 'hit':burst(.09,.11*a,1250);tone(e.critical?150:100,43,.14,.12*a,'triangle');break;
+      case 'attack':playWeapon(e,a);break;
+      case 'skill':{playWeapon(e,a*.7);if(e.ranker){burst(.45,.24*a,700);tone(55,28,.55,.23*a,'triangle');tone(880,110,.6,.13*a,'sawtooth',.12);break;}const j=advanced[e.job]||e.job;if(j==='mage'||j==='chronomancer'||j==='chaos'){tone(210,880,.28,.12*a,'triangle');tone(660,120,.36,.1*a,'triangle',.09);burst(.28,.18*a,1800,.12);}else if(j==='archer'){for(let i=0;i<(e.arrow?Math.min(e.hits,4):2);i++)tone(1100,220,.15,.09*a,'triangle',i*.055);burst(.22,.07*a,2500);}else if(j==='priest'||j==='paladin'){[523,659,784].forEach((f,i)=>tone(f,f*1.1,.48,.1*a,'sine',i*.07));}else{burst(.3,.21*a,2000);tone(120,38,.34,.18*a,'triangle');tone(430,110,.24,.09*a,'sawtooth',.05);}break;}
+      case 'hit':playWeapon(e,a,true);break;
       case 'hurt':tone(160,48,.24,.12*a,'sawtooth');burst(.15,.08*a,850);break;
       case 'defeat':tone(330,660,.23,.09*a,'triangle');tone(620,220,.3,.07*a,'sine',.09);break;
       case 'heal':[440,554,659].forEach((f,i)=>tone(f,f,.32,.08*a,'sine',i*.045));break;
@@ -101,30 +125,42 @@ window.CrazyFX=(()=>{
     for(let i=active.length-1;i>=0;i--){const e=active[i];if(e.actor===actor&&(e.kind==='attack'||e.kind==='skill')&&t-e.start<320)return {start:e.start,angle:Math.atan2((e.tx??e.x)-e.x,(e.ty??e.y)-e.y)};}
     return null;
   }
-  // Straight projectile and small impact streaks; no circular basic-attack marker.
-  function weaponEffect(ctx,project,e,age,fade){
-    const kind=window.CrazyWorld3D?.weaponKind({gear_family:e.weapon_family,job:e.job})||'sword',dx=(e.tx??e.x)-e.x,dy=(e.ty??e.y)-e.y,d=Math.hypot(dx,dy)||1;
-    if(kind==='bow'||kind==='staff'){const u=clamp(age*1.7,0,1),x=e.x+dx*u,y=e.y+dy*u,tail=kind==='bow'?30:18;line(ctx,[project(x-dx/d*tail,y-dy/d*tail,27),project(x,y,27)],kind==='bow'?'#ffebbc':'#a8e9ff',kind==='bow'?3:6,fade);}
-    else if(age>.16&&age<.65){const u=clamp((age-.16)/.49,0,1),dist=Math.min(30,d*.35),x=e.x+dx/d*dist,y=e.y+dy/d*dist,half=16*(1-u);line(ctx,[project(x-dy/d*half,y+dx/d*half,32+u*12),project(x+dy/d*half,y-dx/d*half,22)],'#ffedaf',2,fade*.6);}
+  // Directional, short blade trails, never a circular basic attack marker.
+  function weaponEffect(ctx,project,e,age,fade,low=false){
+    const kind=weaponKind(e),dx=(e.tx??e.x)-e.x,dy=(e.ty??e.y)-e.y,d=Math.hypot(dx,dy)||1,angle=Math.atan2(dy,dx);
+    if(kind==='bow'||kind==='staff'){
+      const count=e.arrow?Math.min(e.hits||1,low?3:7):1;
+      for(let i=0;i<count;i++){const u=clamp(age*2-i*.085,0,1),o=(i-(count-1)/2)*11,x=e.x+dx*u-dy/d*o,y=e.y+dy*u+dx/d*o,tail=kind==='bow'?42:28,head=project(x,y,28),end=project(x-dx/d*tail,y-dy/d*tail,28);
+        line(ctx,[end,head],kind==='bow'?'#d9b16a':'#7a91ff',kind==='bow'?5:10,fade*.42);line(ctx,[end,head],kind==='bow'?'#fff4b9':'#d8fbff',kind==='bow'?2:4,fade);
+        if(head&&kind==='staff'){ctx.globalAlpha=fade;ctx.fillStyle='#edffff';ctx.beginPath();ctx.arc(head[0],head[1],4,0,Math.PI*2);ctx.fill();}
+      }
+    }else if(age<.8){
+      const u=clamp(age*1.65,0,1),r=kind==='greatsword'?51:kind==='dagger'?23:kind==='spear'?43:36,segments=low?4:8,span=kind==='spear'?.42:kind==='dagger'?1.05:1.65,points=[];
+      for(let i=0;i<=segments;i++){const a=angle+span*(u-.5)+(i/segments-.5)*span,rr=r*(.72+.28*Math.sin(Math.PI*i/segments));points.push(project(e.x+Math.cos(a)*rr,e.y+Math.sin(a)*rr,24+8*i/segments));}
+      line(ctx,points,'#e6a75a',kind==='greatsword'?10:7,fade*.28);line(ctx,points,'#fff5d0',kind==='greatsword'?4:2.5,fade);
+    }
+  }
+  function impactEffect(ctx,project,e,age,fade,low=false){
+    const count=low?4:9,dx=(e.x-(e.sx??e.x)),dy=(e.y-(e.sy??e.y)),base=Math.atan2(dy,dx),seed=e.seed||e.id||0,col=weaponKind(e)==='staff'?'#b5eaff':'#ffd789';
+    for(let i=0;i<count;i++){const a=base+(i-count/2)*.45+(seed%4)*.16,r=(10+i*4)*age,h=22+Math.sin(Math.PI*age)*(8+i%4*10);line(ctx,[project(e.x+Math.cos(a)*r*.55,e.y+Math.sin(a)*r*.55,h-3),project(e.x+Math.cos(a)*r,e.y+Math.sin(a)*r,h)],i%3===0?'#fffdf2':col,low?1.5:2.5,fade);}
   }
   function draw(ctx,project,t,low=false){
     for(let i=active.length-1;i>=0;i--)if(t-active[i].start>active[i].dur)active.splice(i,1);
     ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
     for(const e of active){const age=clamp((t-e.start)/e.dur,0,1),fade=1-age,p=project(e.x,e.y,0);if(!p)continue;const job=advanced[e.job]||e.job;let c=e.ranker?'#cf8cff':colors[job]||'#f9dc91',r=e.radius||100;
-      if(e.kind==='attack'){weaponEffect(ctx,project,e,age,fade);}
-      else if(e.kind==='skill'||e.kind==='bossblast'){if(e.kind==='bossblast')c='#ff624c';const rr=r*(.23+.77*age),kind=window.CrazyWorld3D?.weaponKind({gear_family:e.weapon_family,job:e.job});if(e.kind==='bossblast'||e.ranker||kind==='staff'){ring(ctx,project,e,rr,c,7*fade+2,fade,6);particles(ctx,project,e,r,c,age,fade,low?8:20);}else weaponEffect(ctx,project,e,age,fade);
+      if(e.kind==='attack'){weaponEffect(ctx,project,e,age,fade,low);}
+      else if(e.kind==='skill'||e.kind==='bossblast'){if(e.kind==='bossblast')c='#ff624c';const rr=r*(.23+.77*age),kind=window.CrazyWorld3D?.weaponKind({gear_family:e.weapon_family,job:e.job});if(e.kind==='bossblast'||e.ranker||kind==='staff'){ring(ctx,project,e,rr,c,7*fade+2,fade,6);particles(ctx,project,e,r,c,age,fade,low?8:20);}else weaponEffect(ctx,project,e,age,fade,low);
         if(!low&&['mage','chronomancer','chaos','dragonknight','archer'].includes(job)){for(let j=0;j<8;j++){let a=e.seed+j*Math.PI/4,xx=e.x+Math.cos(a)*rr*.7,yy=e.y+Math.sin(a)*rr*.7;line(ctx,[project(xx,yy,100*(1-age)),project(xx,yy,0)],j%2?'#fff':c,3,fade*.8);}}
         if(!low&&e.kind==='skill'){
           if(['priest','paladin'].includes(job)){ring(ctx,project,e,rr*.55,'#fcffcb',4,fade,70);for(let j=0;j<4;j++){const a=j*Math.PI/2;line(ctx,[project(e.x+Math.cos(a)*rr*.7,e.y+Math.sin(a)*rr*.7,0),project(e.x+Math.cos(a)*rr*.7,e.y+Math.sin(a)*rr*.7,80*(1-age))],'#f8ffbf',4,fade);}}
           if(job==='archer'){for(let j=0;j<12;j++){const a=e.seed+j*2.4,x=e.x+Math.cos(a)*rr*.8,y=e.y+Math.sin(a)*rr*.8;line(ctx,[project(x-20,y-20,130*(1-age)+20),project(x,y,0)],'#e0ffd2',2,fade);}}
         }
-        if(e.arrow){const dx=e.tx-e.x,dy=e.ty-e.y,d=Math.hypot(dx,dy)||1;for(let i=0;i<Math.min(e.hits,12);i++){const u=clamp(age*2.3-i*.12,0,1),offset=(i-(e.hits-1)/2)*12,x=e.x+dx*u-dy/d*offset,y=e.y+dy*u+dx/d*offset;line(ctx,[project(x-dx/d*45,y-dy/d*45,25),project(x,y,25)],'#efffb1',4,fade);}}
         if(e.label)text(ctx,project(e.x,e.y,75+age*40),e.label,c,18,fade);}
-      else if(e.kind==='hit'||e.kind==='hurt'||e.kind==='heal'){const col=e.kind==='hurt'?'#ff766b':e.kind==='heal'?'#87ffb4':e.critical?'#ffdc66':'#fff5d5';const prefix=e.kind==='heal'?'+':e.kind==='hurt'?'-':'';particles(ctx,project,e,65,col,age,fade,low?5:13);text(ctx,project(e.x,e.y,55+age*58),prefix+e.amount,col,e.critical?23:17,Math.min(1,fade*2));if(e.kind==='heal')ring(ctx,project,e,35+age*70,col,4,fade,5);}
+      else if(e.kind==='hit'||e.kind==='hurt'||e.kind==='heal'){const col=e.kind==='hurt'?'#ff766b':e.kind==='heal'?'#87ffb4':e.critical?'#ffdc66':'#fff5d5';const prefix=e.kind==='heal'?'+':e.kind==='hurt'?'-':'';if(e.kind==='hit')impactEffect(ctx,project,e,age,fade,low);else particles(ctx,project,e,65,col,age,fade,low?4:9);text(ctx,project(e.x,e.y,55+age*58),prefix+e.amount,col,e.critical?23:17,Math.min(1,fade*2));if(e.kind==='heal')ring(ctx,project,e,35+age*70,col,4,fade,5);}
       else if(e.kind==='level'||e.kind==='quest'||e.kind==='portal'||e.kind==='defeat'){c=e.kind==='portal'?'#b894ff':e.kind==='level'||e.kind==='quest'?'#ffe56d':'#ffc890';ring(ctx,project,e,30+age*120,c,5,fade,6);ring(ctx,project,e,40+age*55,c,3,fade,age*100);particles(ctx,project,e,100,c,age,fade,low?8:24);if(e.kind==='level'||e.kind==='quest')text(ctx,project(e.x,e.y,100+age*40),e.label|| (e.kind==='level'?'LEVEL UP!':'QUEST CLEAR!'),c,19,fade);}
       else if(e.kind==='warning'){ring(ctx,project,e,r,'#ff6655',4+Math.sin(age*18)*2,.8,3);}
       else if(e.kind==='purchase'){particles(ctx,project,e,40,'#ffdb8a',age,fade,8);}
     }ctx.restore();
   }
-  return {unlock,toggle,setVolume,setMusic,setBattle,reset,ingest,tick,draw,attackPose,arenaSound:e=>sound(e.kind==='blast'?{...e,kind:'bossblast'}:e,1),ui:()=>sound({kind:'ui'},.8),status:()=>ac?.state||'off'};
+  return {unlock,toggle,setVolume,setMusic,setBattle,reset,ingest,tick,draw,attackPose,weaponEffect,impactEffect,arenaSound:e=>{sound(e.kind==='blast'?{...e,kind:'bossblast'}:e,1);if(['attack','skill'].includes(e.kind)&&e.amount>0)sound({...e,kind:'hit'},.9);},ui:()=>sound({kind:'ui'},.8),status:()=>ac?.state||'off'};
 })();

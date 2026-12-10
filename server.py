@@ -61,6 +61,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v029','log','v0.29 · 무한 스탯 성장','스탯 1P의 효과가 현재 레벨에 정비례하며 상한이 없습니다. 힘 +5×Lv 공격력, 지능 +8×Lv 스킬 기반 공격력, 건강 +25×Lv 최대 HP, 방어력 +4×Lv입니다. 운명을 거스르는 자와 개념은 네 스탯을 모두 개념 하나로 통합하여 1P당 모든 효과를 얻습니다. 기존 배분 포인트와 레벨은 유지되고 초월 직업의 기존 포인트는 합산됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v030','log','v0.30 · 대륙 통합 오픈월드','네 개의 지도가 하나의 12,800 × 8,000 대륙으로 연결되었습니다. 44개 지역을 자유롭게 걷거나 지도에서 순간이동하고, 40개 사냥터는 권장 전투력 순으로 확인하세요. 전직은 어디서나 가능하며 기존 직업 해금 조건은 유지됩니다. 길드 기능은 영구 종료되었습니다. 계정, 장비, 스탯, 친구, 결투 및 퀘스트 기록은 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v031','log','v0.31 · 무기 액션 & 1인칭·3인칭','기본 공격의 원형 효과를 제거하고 무기 실제 휘두르기, 활 당기기·발사, 지팡이 시전 모션을 추가했습니다. V 또는 시점 버튼으로 내 캐릭터 중심 1인칭/3인칭 카메라 전환, 화면 드래그로 시선 회전, 모바일 전용 조이스틱과 공격·권능·스킬·회복 버튼을 이용하세요. 일반 사냥과 결투에 적용되며 광역기 위험 경고 및 기존 전투 판정과 능력치는 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v032','log','v0.32 · 무기 사운드 & 그래픽 최적화','검·대검·단검·창·활·지팡이의 고유 공격음과 적중음, 방향성 검기와 발사체·마법 이펙트를 적용했습니다. 광원과 재질을 개선하고 화면 밖 모델, 반복 데이터 전송 및 음원 연산을 줄였습니다. 오픈월드와 PvP 모두 적용됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -754,7 +755,7 @@ def fight(p,magic=False,sid=None):
             if not m['hp']:break
             before=m['hp'];raw=max(1,int((skill_attack_base(p) if magic or spec else normal_attack_base(p))*(job[3]*spec['mult'] if spec else job[3] if magic else job[2])))
             m['hp']=max(0,m['hp']-(m['hp'] if admin(p) else raw))
-            effect('hit',m,actor=p['name'],job=p['job'],amount=before-m['hp'],critical=magic or admin(p))
+            effect('hit',m,actor=p['name'],job=p['job'],amount=before-m['hp'],critical=magic or admin(p),weapon_family=family,sx=p['x'],sy=p['y'])
         if not m['hp']:
             effect('defeat',m,actor=p['name'],amount=m['gold']);p['gold']+=m['gold'];p['xp']+=m['xp'];p['kills']+=1;m['respawn']=t+(40 if m['kind'] in BOSS_KINDS else 7)
             say(p,f"{m['name']} 처치! +{m['gold']} G");level_up(p);quest_progress(p,m);npc_progress(p,m);save(p)
@@ -1144,11 +1145,12 @@ def tick():
             for p in players:
                 if t-p['move']<.7:
                     p['x']=clamp(p['x']+p['dx']*210*dt,25,W-25);p['y']=clamp(p['y']+p['dy']*210*dt,25,H-25)
+            hunters=[p for p in players if not in_town(p)]
             for i,m in list(MOBS.items()):
                 if not m['hp']:
                     if t>=m['respawn']:MOBS[i]=spawn(i)
                     continue
-                possible=[p for p in players if not in_town(p) and distance(p,m)<850]
+                possible=[p for p in hunters if abs(p['x']-m['x'])<850 and abs(p['y']-m['y'])<850 and distance(p,m)<850]
                 if m['warning'] and t>=m['warning']:
                     m['warning']=0;effect('bossblast',m,radius=155)
                     for q in possible:
@@ -1256,20 +1258,35 @@ def announcement_action(p,act,d):
     ANNOUNCEMENTS.insert(0,row);del ANNOUNCEMENTS[50:];p['announcement_post_at']=now
     return 200,'공지 게시 완료!'
 
-def snapshot(p):
-    t=time.monotonic()
+def story_snapshot(p):
     arc=next((r for r,(_,qs,_,k,_) in REALMS.items() if p[k]<len(qs)),4)
     regions,quests,stories,key,kills=REALMS[arc];q=quests[p[key]] if p[key]<len(quests) else None
     completed=sum(min(p[k],len(qs)) for _,qs,_,k,_ in REALMS.values())
-    story=dict(description=stories[p[key]] if q else '대륙의 모든 메인 스토리를 완료했습니다! 자유롭게 모험하세요.',stage=min(40,completed+1),title=REALM_NAMES[arc]+' · '+q[0] if q else '대륙 스토리 완결',target=q[1] if q else '',goal=q[3] if q else 0,count=p[kills],zone=q[6] if q else '',target_region=f'{arc}:{regions[p[key]+1][0]}' if q else '',total=40,gold=q[5] if q else 0,completed=q is None)
+    return dict(description=stories[p[key]] if q else '대륙의 모든 메인 스토리를 완료했습니다! 자유롭게 모험하세요.',stage=min(40,completed+1),title=REALM_NAMES[arc]+' · '+q[0] if q else '대륙 스토리 완결',target=q[1] if q else '',goal=q[3] if q else 0,count=p[kills],zone=q[6] if q else '',target_region=f'{arc}:{regions[p[key]+1][0]}' if q else '',total=40,gold=q[5] if q else 0,completed=q is None)
+def field_entities(p,t):
+    online=active(t)
+    players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in online if a['name'] not in ARENA_BY_PLAYER and (a is p or distance(a,p)<1450)]
+    mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900]
+    return dict(players=players,mobs=mobs,effects=visible_effects(p),online=len(online))
+
+def field_snapshot(p):
+    t=time.monotonic()
+    me={k:p[k] for k in ('x','y','hp','maxhp','level','xp','gold','kills','potions','msg','notice')}
+    me.update(town=in_town(p),zone=region_at(p),return_cd=max(0,p['return_cd']-t),magic=max(0,p['magic']-t),attack_cd=max(0,p['attack']-t),combat_power=combat_power(p),effective_atk=int(normal_attack_base(p)*job_config(p)[2]),effective_skill_atk=int(skill_attack_base(p)*job_config(p)[3]),defense=total_defense(p))
+    return dict(field_frame=True,me=me,story=story_snapshot(p),skills=skill_status(p,compact=True),**field_entities(p,t))
+
+def snapshot(p):
+    t=time.monotonic()
+    story=story_snapshot(p)
     jobs=[{'id':j,'name':JOBS[j][0],'description':JOBS[j][1],'unlocked':job_unlocked(p,j),'hidden':j in HIDDEN_JOBS,'divine':j=='fatebreaker','clue':HIDDEN_JOBS[j][0] if j in HIDDEN_JOBS else ''} for j in [*BASIC_JOBS,*HIDDEN_JOBS]]
     second_jobs=[dict(id=j,name=JOBS[j][0],description=JOBS[j][1],hidden=parent in HIDDEN_JOBS,unlocked=job_unlocked(p,j),parent=JOBS[parent][0],level=level,chapter=chapter,skill=JOB_SKILLS[j],divine=j=='concept',clue='초월 NPC 존재를 실제로 쓰러뜨린 경우에만 해금 (관리자도 예외 없음) · 깨라고 만든 게 아니다.' if j=='concept' else '') for j,(parent,level,chapter) in SECOND_JOBS.items()]
-    return dict(stat_info=stat_status(p),skills=skill_status(p),announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int(normal_attack_base(p)*job_config(p)[2]),'effective_skill_atk':int(skill_attack_base(p)*job_config(p)[3]),'free_shop':free_shop(p),'defense':total_defense(p),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':0,'name':'난리 대륙 · 오픈월드','regions':OPEN_REGIONS},jobs=jobs,second_jobs=second_jobs,story=story,players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in active(t) if a['name'] not in ARENA_BY_PLAYER and (a is p or distance(a,p)<1450)],mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900],effects=visible_effects(p),chat=CHAT,online=len(active(t)))
+    return dict(stat_info=stat_status(p),skills=skill_status(p),announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int(normal_attack_base(p)*job_config(p)[2]),'effective_skill_atk':int(skill_attack_base(p)*job_config(p)[3]),'free_shop':free_shop(p),'defense':total_defense(p),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':0,'name':'난리 대륙 · 오픈월드','regions':OPEN_REGIONS},jobs=jobs,second_jobs=second_jobs,story=story,chat=CHAT,**field_entities(p,t))
 
 
-def combat_snapshot(p, compact=False):
+def combat_snapshot(p, compact=False, field=False):
     if compact is True and p['name'] in ARENA_BY_PLAYER:
         return {'arena_frame':True,'arena':arena_status(p),'skills':skill_status(p,compact=True),'me':{'potions':p['potions'],'msg':p['msg']}}
+    if field is True and p['name'] not in ARENA_BY_PLAYER:return field_snapshot(p)
     return snapshot(p)
 
 class Handler(BaseHTTPRequestHandler):
@@ -1417,7 +1434,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not math.isfinite(x) or not math.isfinite(y):raise ValueError()
                     l=max(1,math.hypot(x,y));p['dx']=x/l;p['dy']=y/l;p['move']=time.monotonic()
                 except (ValueError,TypeError,OverflowError):return self.errorj(400,'잘못된 이동')
-                return self.send(200,combat_snapshot(p,d.get('arena_frame')))
+                return self.send(200,combat_snapshot(p,d.get('arena_frame'),d.get('field_frame')))
             if path!='/api/action':return self.errorj(404,'페이지 없음')
             act=d.get('action')
             if act in ('attack','magic','skill_use'):
