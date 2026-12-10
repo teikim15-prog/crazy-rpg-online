@@ -64,6 +64,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v032','log','v0.32 · 무기 사운드 & 그래픽 최적화','검·대검·단검·창·활·지팡이의 고유 공격음과 적중음, 방향성 검기와 발사체·마법 이펙트를 적용했습니다. 광원과 재질을 개선하고 화면 밖 모델, 반복 데이터 전송 및 음원 연산을 줄였습니다. 오픈월드와 PvP 모두 적용됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v033','log','v0.33 · 걷기 애니메이션 & 정밀 충돌','부드러운 보행과 카메라 이동, 실제 지형 기반 충돌 및 벽 미끄러짐, 무기별 전방 근접 판정과 사거리 축소를 적용했습니다. 광역 스킬과 원거리 무기의 기존 판정은 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v034','log','v0.34 · 판타지 그래픽 & 캐릭터 스튜디오','부드러운 표면 조명, 하늘의 그라데이션과 원거리 안개, 섬세한 얼굴·의상·장신구를 추가했습니다. 체형, 얼굴형, 피부, 헤어, 머리색, 눈동자, 망토, 의상 스타일, 장식 색, 액세서리 10종 외형 항목과 무작위 외형, 얼굴 확대 및 드래그 회전을 지원합니다. GPU 모델 캐싱과 원거리 디테일 감소로 반복 연산과 전송을 줄였습니다. 지형 충돌 및 전투 판정, 기존 장비와 스탯, 저장된 외형을 유지합니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v035','log','v0.35 · 애니 액션 & 날렵한 캐릭터','셀 셰이딩, 선명한 눈매와 각진 턱선, 뾰족한 머리카락, 날렵함 3단계, 비대칭/울프컷 헤어, 애니메이션 미리보기를 추가했습니다. 전신 자세와 템포가 개선된 무기 공격, 전방 검기 리본 및 타격 스파크가 필드와 결투에서 적용됩니다. 기존 능력치·이동 속도·공격 사거리·충돌 및 계정은 그대로 유지됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -126,16 +127,17 @@ def password(p,s): return hashlib.scrypt(p.encode(),salt=bytes.fromhex(s),n=1638
 APPEARANCE_OPTIONS={
     'body':('balanced','slender','strong'),
     'skin':('fair','warm','tan','deep','porcelain','olive'),
-    'hair':('short','swept','long','braid','shaved','bob','ponytail','spiky'),
+    'hair':('short','swept','long','braid','shaved','bob','ponytail','spiky','asym','wolfcut'),
     'hair_color':('black','brown','blond','silver','auburn','rose','midnight','white'),
     'eyes':('brown','blue','green','gray','violet','amber','ice'),
     'cloak':('none','navy','crimson','forest','ivory','obsidian','azure','plum'),
     'face':('classic','soft','sharp'),
     'outfit':('armored','robe','scout'),
     'accent':('gold','silver','jade','ruby','azure'),
-    'accessory':('none','earrings','circlet','scar','pendant')
+    'accessory':('none','earrings','circlet','scar','pendant'),
+    'style':('soft','sharp','razor')
 }
-APPEARANCE_DEFAULT={'body':'balanced','skin':'warm','hair':'short','hair_color':'brown','eyes':'brown','cloak':'navy','face':'classic','outfit':'armored','accent':'gold','accessory':'none'}
+APPEARANCE_DEFAULT={'body':'balanced','skin':'warm','hair':'short','hair_color':'brown','eyes':'brown','cloak':'navy','face':'classic','outfit':'armored','accent':'gold','accessory':'none','style':'razor'}
 def appearance_of(p):
     a=p.get('appearance')
     if not isinstance(a,dict):a={}

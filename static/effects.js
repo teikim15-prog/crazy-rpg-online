@@ -125,24 +125,34 @@ window.CrazyFX=(()=>{
     for(let i=active.length-1;i>=0;i--){const e=active[i];if(e.actor===actor&&(e.kind==='attack'||e.kind==='skill')&&t-e.start<320)return {start:e.start,angle:Math.atan2((e.tx??e.x)-e.x,(e.ty??e.y)-e.y)};}
     return null;
   }
-  // Directional, short blade trails, never a circular basic attack marker.
+  // Original ink-edged, tapered action ribbons. Visuals only: no range/damage changes.
+  function polygon(ctx,points,fill,alpha){if(points.length<3||points.some(p=>!p))return;ctx.globalAlpha=clamp(alpha,0,1);ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(...points[0]);for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);ctx.closePath();ctx.fill();}
+  const slashPalettes={sword:['#122a4a','#46d4ff','#e9fcff'],greatsword:['#51253a','#ff9b41','#fff0bd'],dagger:['#34203d','#d77bff','#fff2ff'],spear:['#164140','#6debd8','#d9fff5'],bow:['#345338','#a5ed78','#f5ffdb'],staff:['#312a60','#aa94ff','#e9f5ff']};
   function weaponEffect(ctx,project,e,age,fade,low=false){
-    const kind=weaponKind(e),dx=(e.tx??e.x)-e.x,dy=(e.ty??e.y)-e.y,d=Math.hypot(dx,dy)||1,angle=Math.atan2(dy,dx);
+    const kind=weaponKind(e),dx=(e.tx??e.x)-e.x,dy=(e.ty??e.y)-e.y,d=Math.hypot(dx,dy)||1,angle=Math.atan2(dy,dx),[ink,co,light]=slashPalettes[kind]||slashPalettes.sword;
     if(kind==='bow'||kind==='staff'){
       const count=e.arrow?Math.min(e.hits||1,low?3:7):1;
-      for(let i=0;i<count;i++){const u=clamp(age*2-i*.085,0,1),o=(i-(count-1)/2)*11,x=e.x+dx*u-dy/d*o,y=e.y+dy*u+dx/d*o,tail=kind==='bow'?42:28,head=project(x,y,28),end=project(x-dx/d*tail,y-dy/d*tail,28);
-        line(ctx,[end,head],kind==='bow'?'#d9b16a':'#7a91ff',kind==='bow'?5:10,fade*.42);line(ctx,[end,head],kind==='bow'?'#fff4b9':'#d8fbff',kind==='bow'?2:4,fade);
-        if(head&&kind==='staff'){ctx.globalAlpha=fade;ctx.fillStyle='#edffff';ctx.beginPath();ctx.arc(head[0],head[1],4,0,Math.PI*2);ctx.fill();}
+      for(let i=0;i<count;i++){const u=clamp(age*2.2-i*.085,0,1),o=(i-(count-1)/2)*11,x=e.x+dx*u-dy/d*o,y=e.y+dy*u+dx/d*o,tail=kind==='bow'?44:32,head=project(x,y,28),end=project(x-dx/d*tail,y-dy/d*tail,28);
+        if(head&&end){const vx=head[0]-end[0],vy=head[1]-end[1],n=Math.hypot(vx,vy)||1,wx=-vy/n*(kind==='bow'?3:7),wy=vx/n*(kind==='bow'?3:7);polygon(ctx,[end,[head[0]+wx,head[1]+wy],head,[head[0]-wx,head[1]-wy]],co,fade*.74);line(ctx,[end,head],light,kind==='bow'?1.8:3,fade);if(!low)polygon(ctx,[[head[0]+wx,head[1]+wy],[head[0]+vx/n*9,head[1]+vy/n*9],[head[0]-wx,head[1]-wy],head],light,fade);}
       }
-    }else if(age<.8){
-      const u=clamp(age*1.65,0,1),r=kind==='greatsword'?51:kind==='dagger'?23:kind==='spear'?43:36,segments=low?4:8,span=kind==='spear'?.42:kind==='dagger'?1.05:1.65,points=[];
-      for(let i=0;i<=segments;i++){const a=angle+span*(u-.5)+(i/segments-.5)*span,rr=r*(.72+.28*Math.sin(Math.PI*i/segments));points.push(project(e.x+Math.cos(a)*rr,e.y+Math.sin(a)*rr,24+8*i/segments));}
-      line(ctx,points,'#e6a75a',kind==='greatsword'?10:7,fade*.28);line(ctx,points,'#fff5d0',kind==='greatsword'?4:2.5,fade);
+      return;
+    }
+    if(age>=.82)return;
+    const u=clamp((age-.06)*1.9,0,1),strength=(.42+.58*Math.sin(Math.PI*clamp(age/.88,0,1)))*fade,r=kind==='greatsword'?51:kind==='dagger'?23:kind==='spear'?43:36,segments=low?5:12,span=kind==='spear'?.42:kind==='dagger'?1.05:1.65;
+    // Keep ribbon within the existing attack arc, with a sharply tapered tip and stepped ink edge.
+    const outer=[],inner=[],edge=[];for(let i=0;i<=segments;i++){const q=i/segments,t=angle+(q-.5)*span+span*(u-.5)*.35,w=Math.sin(Math.PI*q),rr=r*(.76+.24*w),h=24+q*13+(kind==='greatsword'?8:0)*Math.sin(q*Math.PI);outer.push(project(e.x+Math.cos(t)*rr,e.y+Math.sin(t)*rr,h));inner.push(project(e.x+Math.cos(t)*(rr-w*(kind==='greatsword'?15:kind==='spear'?6:9)),e.y+Math.sin(t)*(rr-w*(kind==='greatsword'?15:kind==='spear'?6:9)),h-w*10));edge.push(project(e.x+Math.cos(t)*rr*.985,e.y+Math.sin(t)*rr*.985,h-1));}
+    polygon(ctx,[...outer,...inner.slice().reverse()],ink,strength*.94);
+    polygon(ctx,[...edge,...inner.slice().reverse()],co,strength*.86);
+    line(ctx,edge,light,kind==='greatsword'?3.1:2.2,strength);
+    if(!low){
+      for(let j=0;j<2;j++){const trail=[];for(let i=0;i<=8;i++){const q=i/8,a=angle+(q-.5)*span*.88+span*(u-.5)*.35-j*.12,rr=r*(.68-.12*j)*(.83+.17*Math.sin(q*Math.PI));trail.push(project(e.x+Math.cos(a)*rr,e.y+Math.sin(a)*rr,18+q*14-j*6));}line(ctx,trail,j?co:light,1.3,strength*(j?.40:.58));}
+      for(let i=0;i<5;i++){const q=(i+1)/6,a=angle+(q-.5)*span,r0=r*(.67+.24*Math.sin(q*Math.PI)),r1=r0+2+age*7,h=22+q*13;line(ctx,[project(e.x+Math.cos(a)*r0,e.y+Math.sin(a)*r0,h),project(e.x+Math.cos(a)*r1,e.y+Math.sin(a)*r1,h+3)],i%2?co:light,1.4,strength*.72);}
     }
   }
   function impactEffect(ctx,project,e,age,fade,low=false){
-    const count=low?4:9,dx=(e.x-(e.sx??e.x)),dy=(e.y-(e.sy??e.y)),base=Math.atan2(dy,dx),seed=e.seed||e.id||0,col=weaponKind(e)==='staff'?'#b5eaff':'#ffd789';
-    for(let i=0;i<count;i++){const a=base+(i-count/2)*.45+(seed%4)*.16,r=(10+i*4)*age,h=22+Math.sin(Math.PI*age)*(8+i%4*10);line(ctx,[project(e.x+Math.cos(a)*r*.55,e.y+Math.sin(a)*r*.55,h-3),project(e.x+Math.cos(a)*r,e.y+Math.sin(a)*r,h)],i%3===0?'#fffdf2':col,low?1.5:2.5,fade);}
+    const count=low?4:8,dx=(e.x-(e.sx??e.x)),dy=(e.y-(e.sy??e.y)),base=Math.atan2(dy,dx),seed=e.seed||e.id||0,[ink,col,light]=slashPalettes[weaponKind(e)]||slashPalettes.sword;
+    for(let i=0;i<count;i++){const a=base+(i-count/2)*.45+(seed%4)*.16,r=(10+i*4)*age,h=22+Math.sin(Math.PI*age)*(8+i%4*10);line(ctx,[project(e.x+Math.cos(a)*r*.35,e.y+Math.sin(a)*r*.35,h-5),project(e.x+Math.cos(a)*r,e.y+Math.sin(a)*r,h)],i%3===0?light:col,low?1.5:2.5,fade);}
+    if(!low&&age<.32){const pt=project(e.x,e.y,30),s=13*(1-age/.32);if(pt){const [x,y]=pt;polygon(ctx,[[x-s*1.8,y+s*.23],[x-s*.22,y-s*.22],[x+s*.30,y-s*1.55],[x+s*.22,y-s*.20],[x+s*1.7,y-s*.38],[x+s*.18,y+s*.20],[x+s*.04,y+s*1.3],[x-s*.20,y+s*.18]],ink,fade*.65);polygon(ctx,[[x-s,y],[x,y-s],[x+s,y],[x,y+s]],light,fade*.8);}}
   }
   function draw(ctx,project,t,low=false){
     for(let i=active.length-1;i>=0;i--)if(t-active[i].start>active[i].dur)active.splice(i,1);

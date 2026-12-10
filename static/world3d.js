@@ -217,12 +217,14 @@ window.CrazyWorld3D = (() => {
     return m;
   }
   const advanced={berserker:'warrior',swordmaster:'swordsman',archmage:'mage',windranger:'archer',nightblade:'assassin',highpriest:'priest',dragonemperor:'dragonknight',abyssmonarch:'shadowlord',timeoverlord:'chronomancer',celestialguard:'paladin',chaossovereign:'chaos',fatebreaker:'chaos',concept:'chaos'};
-  const AVATAR_DEFAULT={body:'balanced',skin:'warm',hair:'short',hair_color:'brown',eyes:'brown',cloak:'navy',face:'classic',outfit:'armored',accent:'gold',accessory:'none'};
+  const AVATAR_DEFAULT={body:'balanced',skin:'warm',hair:'short',hair_color:'brown',eyes:'brown',cloak:'navy',face:'classic',outfit:'armored',accent:'gold',accessory:'none',style:'razor'};
   const AVATAR_COLORS={skin:{fair:'#ebc5ad',warm:'#c99673',tan:'#a97551',deep:'#704633',porcelain:'#f2d9c5',olive:'#bd9874'},hair_color:{black:'#24202a',brown:'#51372d',blond:'#c5a15f',silver:'#c6cbd4',auburn:'#8a422d',rose:'#b5788c',midnight:'#263954',white:'#e3dfd3'},eyes:{brown:'#77482d',blue:'#4389bd',green:'#5b9a70',gray:'#7e8c9c',violet:'#9770bd',amber:'#d99a43',ice:'#83c8d5'},cloak:{navy:'#263957',crimson:'#752e43',forest:'#294d42',ivory:'#c6b89e',obsidian:'#26232f',azure:'#315e8a',plum:'#69436d'},accent:{gold:'#d8b36a',silver:'#c8d4e1',jade:'#71c5af',ruby:'#be5865',azure:'#669fd9'}};
   function avatar(e){return {...AVATAR_DEFAULT,...e.appearance};}
   function avatarKey(e){const a=avatar(e);return Object.keys(AVATAR_DEFAULT).map(k=>a[k]).join(':');}
   function avatarColor(k,v){return color(AVATAR_COLORS[k][v]||AVATAR_COLORS[k][AVATAR_DEFAULT[k]]);}
   // Weapon rig: articulated shoulder, elbow, hand and blade, not a ground attack marker.
+  const animeSharp=a=>a.style==='soft'?1:a.style==='sharp'?2:3;
+  const attackU=p=>[0,0,.095,.22,.58,.76,.90,1][p]||0;
   const weaponKind=e=>{const family=advanced[e.gear_family]||e.gear_family||advanced[e.job]||e.job||'common';return ['mage','priest','chronomancer'].includes(family)?'staff':family==='archer'?'bow':family==='assassin'?'dagger':family==='dragonknight'?'spear':['warrior','chaos','admin','paladin','shadowlord'].includes(family)?'greatsword':'sword';};
   function orient(m,start,origin,axis){
     const y=norm(axis),x=norm(cross(Math.abs(y[2])>.92?[1,0,0]:[0,0,1],y)),z=cross(x,y);
@@ -230,15 +232,15 @@ window.CrazyWorld3D = (() => {
   }
   function bone(m,a,b,r1,r2,col){const start=m.a.length,d=sub(b,a);m.cyl(0,0,0,r1,r2,Math.hypot(...d),col,7);orient(m,start,a,d);}
   function weaponRig(m,e,phase=0,walk=0,first=false){
-    const av=avatar(e),body=av.body==='strong'?1.13:av.body==='slender'?.87:1,skin=avatarColor('skin',av.skin),armor=e.gear_armor_color?color(e.gear_armor_color):C.metal,wc=e.gear_weapon_color?color(e.gear_weapon_color):C.metal,edge=mix(wc,[1,1,1],.72),kind=weaponKind(e);
+    const av=avatar(e),body=(av.body==='strong'?1.13:av.body==='slender'?.87:1)*(1-.035*animeSharp(av)),skin=avatarColor('skin',av.skin),armor=e.gear_armor_color?color(e.gear_armor_color):C.metal,wc=e.gear_weapon_color?color(e.gear_weapon_color):C.metal,edge=mix(wc,[1,1,1],.72),kind=weaponKind(e);
     // The seven bounded pose frames wind up, strike, follow through, then recover.
-    const u=phase?clamp((phase-1)/6,0,1):0,active=phase>0,swing=active?Math.sin(Math.PI*u):0,ang=active?(u<.26?1.0+1.5*u:u<.72?1.39-(u-.26)*5.5:-1.14+(u-.72)*4.2):.65;
+    const u=attackU(phase),active=phase>0,swing=active?Math.sin(Math.PI*u):0,ang=active?(u<.22?.65+u*5.4:u<.58?1.84-(u-.22)*9.3:-1.51+(u-.58)*5.14):.65;
     const armorEdge=mix(armor,[1,1,1],.35);
     function arm(side,hand){
       const shoulder=[side*.40*body,first?1.45:1.60,first?-.16:0],elbow=add(mul(add(shoulder,hand),.5),[side*.09,-.12,.04]);
-      if(!first)m.ell(...shoulder,.20,.15,.22,armor,8,4);
-      bone(m,shoulder,elbow,.13,.105,mul(armor,.77));m.ell(...elbow,.12,.10,.12,armorEdge,7,4);
-      bone(m,elbow,hand,.11,.085,armor);m.ell(...hand,.105,.10,.105,skin,7,4);
+      if(!first)m.ell(...shoulder,.137,.109,.155,armor,10,5);
+      bone(m,shoulder,elbow,.105,.082,mul(armor,.77));m.ell(...elbow,.095,.085,.094,armorEdge,7,4);
+      bone(m,elbow,hand,.090,.061,armor);m.ell(...hand,.079,.084,.079,skin,7,4);
     }
     function blade(hand,axis,kind){
       const start=m.a.length,large=kind==='greatsword',len=kind==='dagger'?.60:large?1.65:kind==='spear'?1.75:kind==='staff'?1.30:1.12;
@@ -248,8 +250,8 @@ window.CrazyWorld3D = (() => {
         m.cyl(0,-.73,0,.05,.045,len+.52,C.wood,7);m.cyl(0,len-.25,0,.13,.02,.45,wc,5);
       }else{
         m.cyl(0,-.22,0,.055,.055,.30,C.wood,7);m.cyl(0,-.25,0,.08,.08,.08,C.gold,7);m.box(0,.07,0,large?.46:.30,.08,.12,C.gold);
-        const w=large?.15:kind==='dagger'?.066:.09,y0=.15,y1=len-.16;
-        for(const side of [-1,1]){m.tri([0,y0,.065*side],[-w,y0,0],[-w,y1,0],wc);m.tri([0,y0,.065*side],[-w,y1,0],[0,y1,.065*side],wc);m.tri([0,y0,.065*side],[0,y1,.065*side],[w,y1,0],edge);m.tri([0,y0,.065*side],[w,y1,0],[w,y0,0],edge);m.tri([-w,y1,0],[0,len,0],[0,y1,.065*side],wc);m.tri([0,y1,.065*side],[0,len,0],[w,y1,0],edge);}
+        const w=large?.135:kind==='dagger'?.052:.065,y0=.15,y1=len-.22;
+        for(const side of [-1,1]){m.tri([0,y0,.043*side],[-w,y0,0],[-w,y1,0],wc);m.tri([0,y0,.043*side],[-w,y1,0],[0,y1,.043*side],wc);m.tri([0,y0,.043*side],[0,y1,.043*side],[w,y1,0],edge);m.tri([0,y0,.043*side],[w,y1,0],[w,y0,0],edge);m.tri([-w,y1,0],[0,len,0],[0,y1,.043*side],wc);m.tri([0,y1,.043*side],[0,len,0],[w,y1,0],edge);}
       }
       orient(m,start,hand,axis);
     }
@@ -261,8 +263,8 @@ window.CrazyWorld3D = (() => {
       if(!active||u<.63){bone(m,[r[0],r[1],r[2]],[l[0],l[1],l[2]+.78],.023,.018,C.wood);m.ell(l[0],l[1],l[2]+.78,.045,.045,.07,edge,6,3);}
       return;
     }
-    let hand=active?[.42*Math.cos(ang),1.13+.37*swing,.27+.42*swing]:idleR;
-    let axis=active?[Math.sin(ang)*.94,.23+.60*Math.cos(u*Math.PI),Math.cos(ang)*.95]:[.34,.95,.12];
+    let hand=active?[.56*Math.sin(ang),1.11+.51*swing,.14+.64*swing]:idleR;
+    let axis=active?[Math.sin(ang),.19+.76*Math.cos(u*Math.PI),Math.cos(ang)]:[.34,.95,.12];
     if(kind==='staff'||kind==='spear'){
       hand=active?[.41,1.15+.20*swing,.22+.63*swing]:idleR;axis=active?[.16,kind==='staff'?.33:.1,1]:[.12,1,.10];
     }
@@ -272,45 +274,57 @@ window.CrazyWorld3D = (() => {
     else arm(-1,idleL);
     arm(1,hand);blade(hand,axis,kind);
   }
-  function poseFrame(p,t){return p&&t-p.start<320&&t>=p.start?Math.min(7,1+Math.floor((t-p.start)/46)):0;}
+  function poseFrame(p,t){const d=p?t-p.start:-1;if(d<0||d>=320)return 0;return d<37?1:d<77?2:d<112?3:d<155?4:d<210?5:d<274?6:7;}
+  // Tapered, hand-built anime hair locks with a lit ridge and a dark edge.
+  function hairLock(m,root,tip,w,co){const axis=sub(tip,root),mid=add(root,mul(axis,.43)),side=norm(cross(axis,[0,0,1])),l=add(mid,mul(side,w)),r=add(mid,mul(side,-w)),ridge=add(mid,[0,0,.036]);m.tri(root,l,ridge,mul(co,.90));m.tri(root,ridge,r,mix(co,[1,1,1],.13));m.tri(l,tip,ridge,mul(co,.78));m.tri(ridge,tip,r,co);}
+  function animeEye(m,x,y,z,side,iris,hair,sharp){const o=.009*sharp,w=.057+.002*sharp,h=.027-.002*sharp,f=[x-w,y-side*o,z],g=[x+w,y+side*o,z],t=[x+.009*side,y+h,z+.009],b=[x-.006*side,y-h*.73,z+.006],ink=mul(hair,.36),light=color('#fff7e9');
+    m.tri(f,g,t,light,[0,0,1]);m.tri(f,b,g,light,[0,0,1]);m.ell(x,y,z+.017,.023,.026-.001*sharp,.009,iris,9,5);m.ell(x,y,z+.024,.011,.017,.006,color('#171825'),7,4);m.ell(x-.007,y+.010,z+.029,.005,.006,.003,color('#ffffff'),5,3);
+    const ff=[f[0],f[1],z+.008],gg=[g[0],g[1],z+.008],tt=[t[0],t[1],z+.013];m.quad(ff,tt,[tt[0],tt[1]+.010,tt[2]],[ff[0],ff[1]+.004,ff[2]],ink,[0,0,1]);m.quad(tt,gg,[gg[0]+side*.010,gg[1]+.009,gg[2]],[tt[0],tt[1]+.010,tt[2]],ink,[0,0,1]);
+    m.tri([x-w,y+.060-side*.010,z+.004],[x+w,y+.063+side*.012*sharp,z+.004],[x+.012*side,y+.052,z+.012],mul(hair,.67),[0,0,1]);}
+  
   function playerModel(m,x,z,e,own,t,vel){
-    const a0=avatar(e),walk=Math.min(1,vel*4),stride=Math.sin(t/WALK_MS*TAU)*.29*walk,body=a0.body==='strong'?1.13:a0.body==='slender'?.87:1;
+    const a0=avatar(e),sharp=animeSharp(a0),phase=e.pose||0,u=attackU(phase),strike=phase?Math.sin(Math.PI*u):0,walk=phase?0:Math.min(1,vel*4),stride=Math.sin(t/WALK_MS*TAU)*.34*walk,body=(a0.body==='strong'?1.13:a0.body==='slender'?.87:1)*(1-.035*sharp);
     const skin=avatarColor('skin',a0.skin),hair=avatarColor('hair_color',a0.hair_color),iris=avatarColor('eyes',a0.eyes),armor=e.gear_armor_color?color(e.gear_armor_color):C.metal,edge=mix(armor,[1,1,1],.33),leather=color('#252b35'),cloth=color('#384557');
-    const shoulders=.36*body,waist=.235*body,trim=avatarColor('accent',a0.accent),fabric=mix(avatarColor('cloak',a0.cloak),color('#25354c'),.25),faceW=a0.face==='soft'?.182:a0.face==='sharp'?.153:.168,faceH=a0.face==='soft'?.224:.238,robe=a0.outfit==='robe',scout=a0.outfit==='scout';
+    const shoulders=.36*body,waist=(.235-.012*sharp)*body,trim=avatarColor('accent',a0.accent),fabric=mix(avatarColor('cloak',a0.cloak),color('#25354c'),.25),faceW=(a0.face==='soft'?.179:a0.face==='sharp'?.159:.170)-sharp*.004,faceH=.218,robe=a0.outfit==='robe',scout=a0.outfit==='scout';
 
     // Proportional 7.3-head figure, rounded joints, layered plate armor and face.
     m.disc(x,.045,z,.57,.38,color('#34463d'),14);
     if(a0.cloak!=='none'){
-      const cc=avatarColor('cloak',a0.cloak);const top=[x-shoulders,1.65,z-.20],tr=[x+shoulders,1.65,z-.20],bl=[x-.47*body,.38,z-.32-stride*.3],br=[x+.47*body,.38,z-.32+stride*.3],bm=[x,.37,z-.40];
+      const cc=avatarColor('cloak',a0.cloak);const top=[x-shoulders,1.65,z-.20],tr=[x+shoulders,1.65,z-.20],bl=[x-.47*body,.38+strike*.18,z-.32-stride*.3-strike*.36],br=[x+.47*body,.38+strike*.13,z-.32+stride*.3-strike*.42],bm=[x,.37+strike*.15,z-.40-strike*.40];
       m.quad(top,[x,1.65,z-.28],bm,bl,mul(cc,.75));m.quad([x,1.65,z-.28],tr,br,bm,cc);m.quad(bl,bm,[x,.42,z-.40],[bl[0],.43,bl[2]],trim);m.quad(bm,br,[br[0],.43,br[2]],[x,.42,z-.40],trim);
     }
     for(const side of [-1,1]){
-      const q=side*stride,xx=x+side*.155*body,lift=Math.max(0,side*Math.cos(t/WALK_MS*TAU))*.115*walk;
-      const ankle=[xx,.14+lift,z+q],knee=[xx,.57+lift*.35,z+q*.46+.04*walk],hip=[xx,1.05,z];
-      bone(m,ankle,knee,.115,.13,leather);m.ell(...knee,.125,.11,.14,edge,8,4);
-      bone(m,knee,hip,.13,.17,mul(armor,.78));m.ell(xx,.14+lift,z+q+.055,.145,.125,.235,leather,8,4);
-      m.box(xx,.25+lift,z+q+.11,.15,.23,.04,armor);m.box(xx,.13+lift,z+q+.14,.23,.045,.055,edge);
+      const q=side*stride+side*strike*.26,xx=x+side*(.155+strike*.065)*body,lift=Math.max(0,side*Math.cos(t/WALK_MS*TAU))*.115*walk;
+      const ankle=[xx,.14+lift,z+q],knee=[xx,.57+lift*.35-strike*.035,z+q*.46+.04*walk+strike*.11],hip=[x+side*.155*body,1.05-strike*.07,z+strike*.065];
+      bone(m,ankle,knee,.090,.112,leather);m.ell(...knee,.111,.102,.124,edge,8,4);
+      bone(m,knee,hip,.112,.145,mul(armor,.78));m.ell(xx,.14+lift,z+q+.055,.121,.114,.229,leather,8,4);
+      m.ell(xx,.32+lift,z+q+.105,.078,.17,.043,armor,8,4);m.box(xx,.13+lift,z+q+.14,.18,.035,.045,edge);
     }
+    const upperStart=m.a.length;
     m.ell(x,1.02,z,waist,.23,.195,robe?fabric:cloth,10,5);
     if(robe||scout){for(const side of [-1,1]){const a=[x+side*.10,1.10,z+.20],b=[x+side*.24,1.10,z+.14],c=[x+side*(robe?.37:.28),robe?.40:.73,z+.12+side*stride*.3],d=[x+side*.06,robe?.40:.73,z+.30+side*stride*.3];m.quad(a,b,c,d,fabric);m.quad(d,c,[c[0],c[1]+.035,c[2]],[d[0],d[1]+.035,d[2]],trim);}}
     m.ell(x,1.39,z,shoulders,.39,.225,robe?fabric:scout?leather:armor,14,8);
-    m.ell(x,1.49,z+.11,shoulders*.91,.23,.13,robe?mix(fabric,trim,.25):scout?fabric:edge,12,6);
-    for(const side of [-1,1]){bone(m,[x+side*.25,1.65,z+.16],[x+side*.08,1.27,z+.24],.024,.018,trim);if(!robe&&!scout)m.ell(x+side*.26,1.53,z+.12,.115,.19,.095,armor,10,5);}
-    m.ell(x,1.42,z+.255,.065,.077,.025,trim,8,5);
+    m.ell(x,1.49,z+.075,shoulders*.85,.24,.135,robe?mix(fabric,trim,.25):scout?fabric:edge,14,7);
+    for(const side of [-1,1]){bone(m,[x+side*.25,1.65,z+.16],[x+side*.08,1.27,z+.24],.024,.018,trim);if(!robe&&!scout)m.ell(x+side*.22,1.53,z+.12,.088,.17,.083,armor,10,5);}
+    m.ell(x,1.42,z+.255,.055,.073,.025,trim,8,5);
+    if(!robe&&!scout)for(const side of [-1,1]){const a=[x+side*.23,1.67,z+.02],b=[x+side*(.41*body),1.58,z+.06],c=[x+side*.29,1.44,z+.16];m.tri(a,b,c,edge);m.tri(a,c,[x+side*.24,1.58,z-.09],armor);}
+
     m.box(x,1.145,z+.205,.075,.38,.042,mul(armor,.58));
     m.box(x,1.05,z+.195,.55*body,.11,.065,leather);m.box(x,1.052,z+.25,.13,.11,.04,trim);
     m.cyl(x,1.66,z,.10,.11,.18,skin,8);
-    m.ell(x,1.96,z,faceW,faceH,.147,skin,20,12);
-    m.ell(x,1.825,z+.050,faceW*.75,.115,.106,skin,14,8);
+    const faceStart=m.a.length;m.ell(x,1.96,z,faceW,faceH,.147,skin,20,12);
+    for(let i=faceStart;i<m.a.length;i+=9){const y=m.a[i+1],f=clamp((1.96-y)/.22,0,1);m.a[i]=x+(m.a[i]-x)*(1-f*(.22+sharp*.12));m.a[i+2]+=f*.036;}
+    
     for(const side of [-1,1]){
-      const xx=x+side*.072;m.ell(x+side*.174,1.94,z,.041,.073,.035,skin,7,4);
-      m.ell(xx,1.985,z+.125,.049,a0.face==='soft'?.029:.022,.026,color('#f4eae2'),10,6);m.ell(xx,1.985,z+.149,.020,.021,.010,iris,9,5);m.ell(xx,1.986,z+.158,.010,.014,.006,color('#242331'),7,4);m.ell(xx-.006,1.993,z+.164,.004,.004,.003,color('#ffffff'),5,3);
-      bone(m,[xx-.043,2.024,z+.145],[xx+.043,2.024+side*.009,z+.145],.007,.006,mul(hair,.65));
+      const xx=x+side*.071;m.ell(x+side*(faceW+.009),1.94,z,.033,.063,.033,skin,7,4);
+      animeEye(m,xx,1.987,z+.138,side,iris,hair,sharp);
       if(a0.accessory==='earrings')m.ell(x+side*(faceW+.013),1.893,z,.018,.041,.018,trim,8,4);
     }
-    m.ell(x,1.939,z+.145,.031,.049,.038,skin,12,6);m.ell(x,1.867,z+.145,.041,.009,.010,mix(skin,color('#8e4e56'),.48),10,4);
+    m.tri([x,1.955,z+.152],[x-.014,1.915,z+.158],[x+.012,1.918,z+.169],mix(skin,[1,1,1],.12),[0,0,1]);m.ell(x,1.868,z+.145,.034,.006,.009,mix(skin,color('#8e4e56'),.48),8,3);
     if(a0.hair!=='shaved'){
-      m.ell(x,2.105,z-.024,.184,.145,.158,hair,12,6);m.ell(x,1.99,z-.095,.177,.185,.081,mul(hair,.8),10,5);
+      m.ell(x,2.105,z-.031,.178,.128,.156,hair,12,6);m.ell(x,1.99,z-.095,.169,.175,.081,mul(hair,.8),10,5);
+      if(a0.hair==='asym'||a0.hair==='wolfcut'){for(let i=0;i<6;i++){const xx=x-.13+i*.052;hairLock(m,[xx,2.17,z+.041],[xx+(a0.hair==='asym'?.085:(i-2)*.025),2.061-(i%3)*.024,z+.168],.045,hair);}if(a0.hair==='wolfcut')for(const side of [-1,1])for(let i=0;i<3;i++)hairLock(m,[x+side*.14,2.07-i*.055,z-.08],[x+side*(.22+i*.028),1.82-i*.05,z-.10],.052,hair);}
+      else if(a0.hair!=='swept'){for(let i=0;i<5;i++){const xx=x-.13+i*.065;hairLock(m,[xx,2.185,z+.045],[xx+(i-2)*.02,2.035+(i%2)*.025,z+.17],.047,hair);}}
       if(a0.hair==='swept'){for(let i=0;i<4;i++)m.ell(x-.115+i*.065,2.09+i*.012,z+.095,.065,.105,.077,mix(hair,[1,1,1],i*.025),7,4);}
       else if(a0.hair==='long'||a0.hair==='braid'){for(let side of [-1,1])m.ell(x+side*.15,1.85,z-.06,.073,.235,.10,hair,8,5);if(a0.hair==='braid')for(let i=0;i<5;i++)m.ell(x+.08,1.78-i*.09,z-.16,.078-i*.006,.073,.066,hair,7,4);else m.ell(x,1.67,z-.13,.18,.26,.07,hair,9,5);}
       else if(a0.hair==='bob'||a0.hair==='ponytail'||a0.hair==='spiky'){
@@ -318,12 +332,14 @@ window.CrazyWorld3D = (() => {
         if(a0.hair==='bob')for(const side of [-1,1])m.ell(x+side*.145,1.93,z-.035,.069,.19,.115,hair,10,6);
         if(a0.hair==='ponytail'){m.ell(x,2.04,z-.18,.086,.09,.09,trim,9,5);for(let i=0;i<3;i++)m.ell(x,1.98-i*.11,z-.21-i*.035,.10-i*.02,.12,.084,hair,10,6);}
         if(a0.hair==='spiky')for(let i=0;i<5;i++)bone(m,[x-.13+i*.065,2.15,z],[x-.18+i*.08,2.29-(i%2)*.05,z-.04],.068,.005,hair);
-      }else for(let i=0;i<4;i++)m.ell(x-.12+i*.08,2.13,z+.06,.065,.078,.09,mix(hair,[1,1,1],.025*i),9,5);
+      }else if(a0.hair==='short')for(let i=0;i<4;i++)hairLock(m,[x-.12+i*.08,2.16,z+.035],[x-.15+i*.09,2.09,z+.169],.045,mix(hair,[1,1,1],.025*i));
     }
     if(a0.accessory==='circlet'){for(let i=0;i<12;i++){const a=i*TAU/12,b=(i+1)*TAU/12;bone(m,[x+Math.cos(a)*.182,2.075,z+Math.sin(a)*.165],[x+Math.cos(b)*.182,2.075,z+Math.sin(b)*.165],.012,.012,trim);}m.ell(x,2.075,z+.176,.029,.037,.017,iris,8,5);}
     if(a0.accessory==='scar')bone(m,[x+.105,1.965,z+.137],[x+.126,1.915,z+.125],.006,.004,mix(skin,color('#873e43'),.50));
     if(a0.accessory==='pendant'){bone(m,[x-.10,1.70,z+.13],[x,1.56,z+.244],.012,.012,trim);bone(m,[x+.10,1.70,z+.13],[x,1.56,z+.244],.012,.012,trim);m.ell(x,1.55,z+.25,.035,.05,.018,iris,8,5);}
     const start=m.a.length;weaponRig(m,e,e.pose||0,stride,false);for(let i=start;i<m.a.length;i+=9){m.a[i]+=x;m.a[i+2]+=z;}
+    const twist=phase?(.42*Math.sin(TAU*u)):.045*walk*Math.sin(t/WALK_MS*TAU),co=Math.cos(twist),si=Math.sin(twist),lean=strike*.18+walk*.075;for(let i=upperStart;i<m.a.length;i+=9){const ax=m.a[i]-x,az=m.a[i+2]-z,yy=m.a[i+1],nx=m.a[i+3],nz=m.a[i+5];m.a[i]=x+ax*co+az*si;m.a[i+2]=z-ax*si+az*co+Math.max(0,yy-.97)*lean+strike*.065;m.a[i+1]=yy-strike*.075;m.a[i+3]=nx*co+nz*si;m.a[i+5]=-nx*si+nz*co;}
+
   }
   function monsterModel(m,x,z,e,t){let bob=Math.sin(t*.004+(e.id||0))*0.09;let kind=({astral:'slime',ruin:'guardian',beast:'wolf',knight:'guardian',shadow:'wolf',titan:'golem',frost:'ice',inferno:'fire',wyrm:'dragon',abyss:'boss',nebula:'slime',crystal:'guardian',storm:'wolf',sanctum:'guardian',void:'wolf',meteor:'golem',eternal:'ice',eclipse:'fire',celestial:'dragon',oblivion:'boss',rustwood:'wolf',foundry:'fire',archive:'guardian',rail:'wolf',reactor:'golem',glass:'golem',frozenlab:'ice',signal:'guardian',airship:'dragon',engine:'boss'})[e.kind]||e.kind;
     const origin=e.kind,second=['astral','ruin','beast','knight','shadow','titan','frost','inferno','wyrm','abyss'].includes(origin),third=['nebula','crystal','storm','sanctum','void','meteor','eternal','eclipse','celestial','oblivion'].includes(origin);
@@ -375,7 +391,7 @@ window.CrazyWorld3D = (() => {
     const cos=Math.cos(angle),sin=Math.sin(angle),scale=Math.min(w/(closeup?1.1:2.65),h/(closeup?1.1:2.65))*.93,project=(x,y,z)=>[(x*cos-z*sin)*scale+w/2,(closeup?h*.5+1.92*scale:h*.91)-y*scale+(z*cos+x*sin)*scale*.13,z*cos+x*sin+y*.13];
     c.clearRect(0,0,w,h);const faces=[];
     for(let i=0;i<m.a.length;i+=27){const pts=[0,9,18].map(k=>project(m.a[i+k],m.a[i+k+1],m.a[i+k+2]));const depth=(pts[0][2]+pts[1][2]+pts[2][2])/3;
-      const nx=m.a[i+3],ny=m.a[i+4],nz=m.a[i+5];const lum=.51+.49*Math.abs(nx*-.44+ny*.83+nz*.34);
+      const nx=m.a[i+3],ny=m.a[i+4],nz=m.a[i+5];const ndl=nx*-.44+ny*.83+nz*.34,lum=ndl>.42?1.0:ndl>-.10?.73:.48;
       const rgb=[6,7,8].map(k=>Math.round(Math.max(0,Math.min(1,m.a[i+k]*lum))*255));faces.push({pts,depth,col:'rgb('+rgb.join(',')+')'});
     }
     faces.sort((a,b)=>a.depth-b.depth);
@@ -388,13 +404,13 @@ window.CrazyWorld3D = (() => {
   function create(canvas,overlay){try{
     const gl=canvas.getContext('webgl',{alpha:false,antialias:!(typeof navigator!=='undefined'&&navigator.hardwareConcurrency<=4),powerPreference:'high-performance',preserveDrawingBuffer:false});if(!gl)return null;
     const vert='attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;uniform mat4 uVP;uniform mediump vec3 uEye;uniform vec4 uModel;varying vec3 vC;varying vec3 vN;varying vec3 vP;varying float vD;void main(){float c=uModel.z,s=uModel.w;vec3 p=vec3(aPosition.x*c+aPosition.z*s+uModel.x,aPosition.y,-aPosition.x*s+aPosition.z*c+uModel.y);gl_Position=uVP*vec4(p,1.);vP=p;vC=aColor;vN=vec3(aNormal.x*c+aNormal.z*s,aNormal.y,-aNormal.x*s+aNormal.z*c);vD=length(p-uEye);}';
-    const frag='precision mediump float;varying vec3 vC;varying vec3 vN;varying vec3 vP;varying float vD;uniform vec3 uFog;uniform vec3 uLight;uniform mediump vec3 uEye;uniform float uDetail;void main(){vec3 n=normalize(vN);vec3 l=normalize(uLight);float ndl=dot(n,l);float hemi=.53+.16*n.y;float sun=smoothstep(-.25,.80,ndl);vec3 c=vC*(hemi+.53*sun)*mix(vec3(.83,.92,1.10),vec3(1.12,1.04,.91),sun);if(uDetail>.5){vec3 v=normalize(uEye-vP);float rim=1.-max(0.,dot(n,v));float spec=pow(max(0.,dot(n,normalize(l+v))),24.);float grain=fract(dot(floor(vP.xz*17.),vec2(.75488,.56984)));float detail=smoothstep(.68,.99,n.y)*(1.-smoothstep(4.,23.,vD));c*=1.+(grain-.5)*.105*detail;c+=vec3(.18,.16,.13)*spec+uFog*rim*rim*.12;}float fog=smoothstep(24.,82.,vD);c=mix(c,uFog,fog*.90);gl_FragColor=vec4(clamp(c,0.,1.),1.);}';
+    const frag='precision mediump float;varying vec3 vC;varying vec3 vN;varying vec3 vP;varying float vD;uniform vec3 uFog;uniform vec3 uLight;uniform mediump vec3 uEye;uniform float uDetail;uniform float uAnime;void main(){vec3 n=normalize(vN);vec3 l=normalize(uLight);float ndl=dot(n,l);float hemi=.53+.16*n.y;float sun=smoothstep(-.25,.80,ndl);vec3 c=vC*(hemi+.53*sun)*mix(vec3(.83,.92,1.10),vec3(1.12,1.04,.91),sun);if(uDetail>.5){vec3 v=normalize(uEye-vP);float rim=1.-max(0.,dot(n,v));float spec=pow(max(0.,dot(n,normalize(l+v))),24.);float grain=fract(dot(floor(vP.xz*17.),vec2(.75488,.56984)));float detail=smoothstep(.68,.99,n.y)*(1.-smoothstep(4.,23.,vD));c*=1.+(grain-.5)*.105*detail;c+=vec3(.18,.16,.13)*spec+uFog*rim*rim*.12;}if(uAnime>.5){float toon=.61+.17*smoothstep(-.17,-.10,ndl)+.25*smoothstep(.40,.49,ndl);float facing=max(0.,dot(n,normalize(uEye-vP)));float outline=smoothstep(.035,.19,facing);vec3 ink=vC*toon*mix(vec3(.77,.85,1.04),vec3(1.08,1.04,.95),sun);c=mix(ink*.58,ink,outline);c+=vec3(.11,.10,.08)*smoothstep(.79,.82,ndl)*outline;}float fog=smoothstep(24.,82.,vD);c=mix(c,uFog,fog*.90);gl_FragColor=vec4(clamp(c,0.,1.),1.);}';
     function compile(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
     const program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vert));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,frag));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null;
-    const attrs=['aPosition','aNormal','aColor'].map(n=>gl.getAttribLocation(program,n));const up=gl.getUniformLocation(program,'uVP'),ue=gl.getUniformLocation(program,'uEye'),uf=gl.getUniformLocation(program,'uFog'),ul=gl.getUniformLocation(program,'uLight'),ud=gl.getUniformLocation(program,'uDetail'),um=gl.getUniformLocation(program,'uModel');gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.clearColor(.28,.39,.37,1);
+    const attrs=['aPosition','aNormal','aColor'].map(n=>gl.getAttribLocation(program,n));const up=gl.getUniformLocation(program,'uVP'),ue=gl.getUniformLocation(program,'uEye'),uf=gl.getUniformLocation(program,'uFog'),ul=gl.getUniformLocation(program,'uLight'),ud=gl.getUniformLocation(program,'uDetail'),um=gl.getUniformLocation(program,'uModel'),ua=gl.getUniformLocation(program,'uAnime');gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.clearColor(.28,.39,.37,1);
     const skyProgram=gl.createProgram();gl.attachShader(skyProgram,compile(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.999,1.);}'));gl.attachShader(skyProgram,compile(gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 uv;uniform vec3 sky;uniform vec3 fog;uniform float yaw;void main(){float h=clamp(uv.y,0.,1.);vec3 c=mix(fog,mix(sky,vec3(.19,.42,.72),.27),smoothstep(.05,1.,h));float x=uv.x*9.+yaw;float cloud=smoothstep(.55,.86,sin(x)+.24*sin(x*2.7+uv.y*19.))*(1.-smoothstep(.06,.20,abs(h-.75-.035*sin(x*.7))));c=mix(c,vec3(.92,.94,.97),cloud*.32);gl_FragColor=vec4(c,1.);}'));gl.linkProgram(skyProgram);const skyOK=gl.getProgramParameter(skyProgram,gl.LINK_STATUS),skyPos=gl.getAttribLocation(skyProgram,'p'),skyC=gl.getUniformLocation(skyProgram,'sky'),skyF=gl.getUniformLocation(skyProgram,'fog'),skyY=gl.getUniformLocation(skyProgram,'yaw'),skyBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     function drawSky(sky,fog,yaw){if(!skyOK)return;gl.disable(gl.DEPTH_TEST);gl.useProgram(skyProgram);gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);gl.enableVertexAttribArray(skyPos);gl.vertexAttribPointer(skyPos,2,gl.FLOAT,false,0,0);gl.uniform3fv(skyC,sky);gl.uniform3fv(skyF,fog);gl.uniform1f(skyY,yaw||0);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);}
-    function identityModel(){gl.uniform4f(um,0,0,1,0);}
+    function identityModel(){gl.uniform4f(um,0,0,1,0);gl.uniform1f(ua,0);}
     const sectorAt=(x,z)=>z>=200?(x>=320?3:4):(x>=320?2:1);
     const offsets={1:[0,0],2:[320,0],3:[320,200],4:[0,200]};
     function translateMesh(mesh,sector){const [x,z]=offsets[sector];for(let i=0;i<mesh.length;i+=9){mesh[i]+=x;mesh[i+2]+=z;}return mesh;}
@@ -406,9 +422,9 @@ window.CrazyWorld3D = (() => {
     const templates=new Map();let templateBytes=0;
     function cached(key,build){if(templates.has(key)){const v=templates.get(key);templates.delete(key);templates.set(key,v);return v;}const mesh=new Mesh();build(mesh);const v=new Float32Array(mesh.a);templates.set(key,v);templateBytes+=v.byteLength;while(templateBytes>32*1024*1024&&templates.size>1){const k=templates.keys().next().value;templateBytes-=templates.get(k).byteLength;templates.delete(k);}return v;}
     const gpuModels=new Map();let gpuBytes=0;
-    function drawModel(data,x,z,angle=0){let item=gpuModels.get(data);if(!item){const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);item={buffer,n:data.length/9};gpuBytes+=data.byteLength;}else gpuModels.delete(data);gpuModels.set(data,item);
+    function drawModel(data,x,z,angle=0,anime=false){let item=gpuModels.get(data);if(!item){const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);item={buffer,n:data.length/9};gpuBytes+=data.byteLength;}else gpuModels.delete(data);gpuModels.set(data,item);
       while(gpuBytes>32*1024*1024&&gpuModels.size>1){const [d,v]=gpuModels.entries().next().value;gpuModels.delete(d);gpuBytes-=d.byteLength;gl.deleteBuffer(v.buffer);}
-      gl.uniform4f(um,x,z,Math.cos(angle),Math.sin(angle));buffers(item.buffer);gl.drawArrays(gl.TRIANGLES,0,item.n);
+      gl.uniform4f(um,x,z,Math.cos(angle),Math.sin(angle));gl.uniform1f(ua,anime?1:0);buffers(item.buffer);gl.drawArrays(gl.TRIANGLES,0,item.n);
     }
     let frameBuffer=new Float32Array(262144);
     function appendModel(data,offset,x,z,angle=0,nextData=null,blend=0){if(offset+data.length>frameBuffer.length){let grown=new Float32Array(Math.max(frameBuffer.length*2,offset+data.length));grown.set(frameBuffer);frameBuffer=grown;}frameBuffer.set(data,offset);if(nextData&&nextData.length===data.length&&blend>0)for(let i=0;i<data.length;i+=9)for(let j=0;j<6;j++)frameBuffer[offset+i+j]+= (nextData[i+j]-data[i+j])*blend;const co=Math.cos(angle),si=Math.sin(angle);for(let i=offset;i<offset+data.length;i+=9){const a=frameBuffer[i],b=frameBuffer[i+2],nx=frameBuffer[i+3],nz=frameBuffer[i+5];frameBuffer[i]=x+a*co+b*si;frameBuffer[i+2]=z-a*si+b*co;frameBuffer[i+3]=nx*co+nz*si;frameBuffer[i+5]=-nx*si+nz*co;}return offset+data.length;}
@@ -434,7 +450,7 @@ window.CrazyWorld3D = (() => {
       // Rotate the foreground rig with the eye pitch so the equipped weapon remains visible.
       const fx=Math.sin(cam.angle),fz=Math.cos(cam.angle),sp=Math.sin(cam.pitch||0),cp=Math.cos(cam.pitch||0),ey=cam.eye[1];
       for(let i=0;i<n;i+=9){let dx=frameBuffer[i]-cam.eye[0],dz=frameBuffer[i+2]-cam.eye[2],y=frameBuffer[i+1]-ey,forward=dx*fx+dz*fz,fy=y*cp+forward*sp,fwd=forward*cp-y*sp;frameBuffer[i]+=fx*(fwd-forward);frameBuffer[i+1]=ey+fy;frameBuffer[i+2]+=fz*(fwd-forward);let ny=frameBuffer[i+4],nf=frameBuffer[i+3]*fx+frameBuffer[i+5]*fz,next=nf*cp-ny*sp;frameBuffer[i+3]+=fx*(next-nf);frameBuffer[i+4]=ny*cp+nf*sp;frameBuffer[i+5]+=fz*(next-nf);}
-      gl.clear(gl.DEPTH_BUFFER_BIT);upload(handsBuffer,frameBuffer.subarray(0,n));gl.drawArrays(gl.TRIANGLES,0,n/9);
+      gl.clear(gl.DEPTH_BUFFER_BIT);gl.uniform1f(ua,1);upload(handsBuffer,frameBuffer.subarray(0,n));gl.drawArrays(gl.TRIANGLES,0,n/9);
     }
     function draw(state,input,t,opt){if(!ok)return false;
       const dt=clamp((t-last)/1000,0,.06)||.016;last=t;let me=state.me;let mx=me.x/20,mz=me.y/20;
@@ -456,7 +472,7 @@ window.CrazyWorld3D = (() => {
       const sector=sectorAt(own.x,own.z),th=theme(sector),localBiome=sector!==1&&BIOMES[biomeAt(state.world.regions,own.x*20,own.z*20)?.biome],targetFog=localBiome?color(localBiome.fog):th.fog,targetSky=localBiome?color(localBiome.sky):th.sky;sceneFog=sceneFog?mix(sceneFog,targetFog,Math.min(1,dt*4)):targetFog;sceneSky=sceneSky?mix(sceneSky,targetSky,Math.min(1,dt*4)):targetSky;gl.clearColor(...sceneSky,1);gl.viewport(0,0,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);if(q==='high')drawSky(sceneSky,sceneFog,opt?.yaw);identityModel();gl.uniformMatrix4fv(up,false,vp);gl.uniform3fv(ue,eye);gl.uniform3fv(uf,sceneFog);gl.uniform3fv(ul,th.light);gl.uniform1f(ud,q==='high'?1:0);
       const cX=Math.floor(camX/20),cZ=Math.floor(camZ/20),visibleSectors=new Set();let newChunks=0;for(let z=Math.max(0,cZ-2);z<=Math.min(19,cZ+2);z++)for(let x=Math.max(0,cX-2);x<=Math.min(31,cX+2);x++){visibleSectors.add(sectorAt(x*20,z*20));if(!visibleModel(x*20+10,z*20+10,vp,42))continue;if(!chunks.has(x+':'+z)&&newChunks++>=(q==='low'?2:4)&&Math.abs(x-cX)+Math.abs(z-cZ)>1)continue;const ch=getChunk(x,z,state.world.regions);buffers(ch.buffer);gl.drawArrays(gl.TRIANGLES,0,ch.count);}for(const r of visibleSectors){const land=getLand(r);buffers(land.buffer);gl.drawArrays(gl.TRIANGLES,0,land.count);}
       let vertexOffset=0;
-      for(const n of (state.npcs||[])){if(!n.unlocked||Math.hypot(n.x/20-camX,n.y/20-camZ)>31||!visibleModel(n.x/20,n.y/20,vp))continue;const model=cached('npc:'+n.job,m=>playerModel(m,0,0,{job:n.job,gear_family:'common',gear_weapon_color:'#dbba78',gear_armor_color:'#d4a65c'},false,0,0));drawModel(model,n.x/20,n.y/20);}
+      for(const n of (state.npcs||[])){if(!n.unlocked||Math.hypot(n.x/20-camX,n.y/20-camZ)>31||!visibleModel(n.x/20,n.y/20,vp))continue;const model=cached('npc:'+n.job,m=>playerModel(m,0,0,{job:n.job,gear_family:'common',gear_weapon_color:'#dbba78',gear_armor_color:'#d4a65c'},false,0,0));drawModel(model,n.x/20,n.y/20,0,true);}
       const labels=[],seen=new Set();
       let ownPose=0,ownEntity=state.players.find(p=>p.name===me.name)||me;
       const entities=[...state.players.map(p=>({...p,player:true})),...state.mobs];for(let e of entities){let id=e.player?'p:'+e.name:'m:'+e.id;seen.add(id);let isOwn=e.player&&e.name===me.name,destX=e.x/20,destZ=e.y/20,p=smooth.get(id);if(!p){p={x:destX,z:destZ,v:0,angle:Math.PI};smooth.set(id,p);}if(!isOwn){const dx=destX-p.x,dz=destZ-p.z;p.v=Math.hypot(dx,dz);if(p.v>.08)p.angle=Math.atan2(dx,dz);const ox=p.x,oz=p.z;if(Math.hypot(dx,dz)>8||blocked(p.x*20,p.z*20)){p.x=destX;p.z=destZ;}else{const [px,py]=walkPosition(p.x*20,p.z*20,dx*smoothFactor*20,dz*smoothFactor*20);p.x=px/20;p.z=py/20;}p.frame=gaitFrame(p,Math.hypot(p.x-ox,p.z-oz),dt);}else if(own.v>.05&&(input.x||input.y)){p.angle=Math.atan2(input.x,input.y);}
@@ -467,9 +483,9 @@ window.CrazyWorld3D = (() => {
         let model=e.player?cached('p:'+JSON.stringify([e.job,e.gear_family,e.gear_weapon_color,e.gear_armor_color,avatarKey(e),lod,pose,frame,p.gait>.12]),m=>{m.low=lod;playerModel(m,0,0,{...e,pose},false,frame*WALK_MS/WALK_FRAMES,p.gait>.12?1:0);}):cached('m:'+e.kind+':'+lod+':'+Math.floor(t/120)%6,m=>{m.low=lod;monsterModel(m,0,0,{kind:e.kind,id:0},Math.floor(t/120)%6*220);});
         let blendModel=null,blend=0;
         if(isOwn&&!pose&&p.gait>.12&&!lod){const nf=(frame+1)%WALK_FRAMES;blend=p.phase*WALK_FRAMES-frame;blendModel=cached('p:'+JSON.stringify([e.job,e.gear_family,e.gear_weapon_color,e.gear_armor_color,avatarKey(e),lod,pose,nf,true]),m=>{m.low=false;playerModel(m,0,0,{...e,pose},false,nf*WALK_MS/WALK_FRAMES,1);});}
-        if(blendModel)vertexOffset=appendModel(model,vertexOffset,p.x,p.z,p.angle||0,blendModel,blend);else drawModel(model,p.x,p.z,p.angle||0);if(e.warning){let ring=cached('boss-warning',m=>{m.ring(0,.11,0,7.75,.22,color('#ff4a35'));});drawModel(ring,p.x,p.z);}labels.push([project([p.x,e.player?2.55:['boss','abyss','oblivion','engine'].includes(e.kind)?3.9:1.65,p.z],vp),e,isOwn]);}
+        if(blendModel)vertexOffset=appendModel(model,vertexOffset,p.x,p.z,p.angle||0,blendModel,blend);else drawModel(model,p.x,p.z,p.angle||0,!!e.player);if(e.warning){let ring=cached('boss-warning',m=>{m.ring(0,.11,0,7.75,.22,color('#ff4a35'));});drawModel(ring,p.x,p.z);}labels.push([project([p.x,e.player?2.55:['boss','abyss','oblivion','engine'].includes(e.kind)?3.9:1.65,p.z],vp),e,isOwn]);}
       for(let k of smooth.keys())if(!seen.has(k)&&k!=='p:'+me.name)smooth.delete(k);
-      identityModel();if(vertexOffset){upload(dynamicBuffer,frameBuffer.subarray(0,vertexOffset));gl.drawArrays(gl.TRIANGLES,0,vertexOffset/9);}
+      identityModel();if(vertexOffset){gl.uniform1f(ua,1);upload(dynamicBuffer,frameBuffer.subarray(0,vertexOffset));gl.drawArrays(gl.TRIANGLES,0,vertexOffset/9);}
       if(cam.first)drawHands(ownEntity,ownPose,cam);
       ctx.clearRect(0,0,overlay.width,overlay.height);
       for(let [pos,e,own] of labels)label(pos,e,own);
@@ -490,14 +506,14 @@ window.CrazyWorld3D = (() => {
       let offset=0,ownPose=0;for(const f of match.fighters){const pos=positions.get(f.name)||f,[x,,z]=arenaPoint(pos.x,pos.y),own=f.name===me.name,frame0=pos.moving?Math.floor((pos.phase||0)*WALK_FRAMES)%WALK_FRAMES:0,boss=key&&f.npc,other=match.fighters.find(g=>g.name!==f.name),strike=poses?.get(f.name),pose=poseFrame(strike,t),frame=pose?0:frame0,angle=strike&&pose?strike.angle:own?cam.angle:Math.atan2(other.x-f.x,other.y-f.y);
         if(own){ownPose=pose;if(cam.first)continue;}
         const model=cached('arena:'+JSON.stringify([f.job,f.gear_family,f.gear_armor_color,f.gear_weapon_color,avatarKey(f),pose,!!pos.moving,frame,boss,low]),m=>{m.low=low;playerModel(m,0,0,{...f,pose,gear_family:f.gear_family||f.job},false,frame*WALK_MS/WALK_FRAMES,pos.moving?1:0);const scale=boss?2.3:1.65;for(let i=0;i<m.a.length;i+=9){m.a[i]*=scale;m.a[i+1]*=scale;m.a[i+2]*=scale;}});
-        drawModel(model,x,z,angle);
+        drawModel(model,x,z,angle,true);
       }
       identityModel();if(cam.first)drawHands({...self,gear_family:self.gear_family||self.job},ownPose,cam,1.65);buildingHits=[];return true;
     }
     function drawPreview(e,angle=0,closeup=false){
       if(!ok)return false;const width=canvas.width,height=canvas.height,eye=[Math.sin(angle)*4.8,closeup?2.04:1.85,Math.cos(angle)*4.8],half=closeup?.60:1.32,vp=matrixMult(new Float32Array([1/(half*width/height),0,0,0,0,1/half,0,0,0,0,-2/40,0,0,0,-1,1]),view(eye,[0,closeup?1.92:1.10,0]));
       gl.viewport(0,0,width,height);gl.clearColor(.11,.17,.24,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);drawSky([.21,.31,.43],[.08,.13,.22],angle);identityModel();gl.uniformMatrix4fv(up,false,vp);gl.uniform3fv(ue,eye);gl.uniform3fv(uf,[.12,.18,.25]);gl.uniform3fv(ul,[-.48,.85,.42]);gl.uniform1f(ud,1);
-      const model=cached('preview:'+JSON.stringify([avatarKey(e),e.job,e.gear_family,e.gear_armor_color,e.gear_weapon_color]),m=>{playerModel(m,0,0,e,false,0,0);m.cyl(0,-.16,0,.86,.86,.13,color('#33435c'),24);m.ring(0,-.025,0,.83,.065,C.gold,32);});drawModel(model,0,0);return true;
+      const model=cached('preview:'+JSON.stringify([avatarKey(e),e.job,e.gear_family,e.gear_armor_color,e.gear_weapon_color,e.pose||0]),m=>{playerModel(m,0,0,e,false,0,0);m.cyl(0,-.16,0,.86,.86,.13,color('#33435c'),24);m.ring(0,-.025,0,.83,.065,C.gold,32);});drawModel(model,0,0,0,true);return true;
     }
     return {draw,drawArena,drawPreview,isMoving:()=>moving,projectArena(x,y,h=0){return activeArenaVP?project(arenaPoint(x,y,h),activeArenaVP):arenaProject(x,y,h);},setQuality(v){q=v;},hitBuilding(e){if(!ok)return null;const r=overlay.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*overlay.width,y=(e.clientY-r.top)/r.height*overlay.height;return buildingHits.find(p=>Math.abs(x-p.x)<40&&Math.abs(y-p.y)<45)?.hit;}};
   }catch(e){console.warn('3D not available',e);return null;}}

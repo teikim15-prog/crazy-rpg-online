@@ -418,32 +418,36 @@ $('statForm').onsubmit=async e=>{e.preventDefault();if(!state||state.arena?.matc
 const appearanceOptions={
  body:['체형', [['balanced','균형형'],['slender','날렵형'],['strong','강인형']]],
  skin:['피부색',[['fair','밝은'],['warm','따뜻한'],['tan','구릿빛'],['deep','짙은'],['porcelain','도자기빛'],['olive','올리브빛']]],
- hair:['헤어스타일',[['short','짧은 머리'],['swept','올린 머리'],['long','긴 머리'],['braid','땋은 머리'],['shaved','삭발'],['bob','단발'],['ponytail','포니테일'],['spiky','뾰족한 머리']]],
+ hair:['헤어스타일',[['short','짧은 머리'],['swept','올린 머리'],['long','긴 머리'],['braid','땋은 머리'],['shaved','삭발'],['bob','단발'],['ponytail','포니테일'],['spiky','뾰족한 머리'],['asym','비대칭 앞머리'],['wolfcut','울프컷']]],
  hair_color:['머리색',[['black','흑발'],['brown','갈색'],['blond','금발'],['silver','은발'],['auburn','적갈색'],['rose','장밋빛'],['midnight','미드나이트'],['white','백발']]],
  eyes:['눈동자',[['brown','갈색'],['blue','파랑'],['green','초록'],['gray','회색'],['violet','보라'],['amber','호박색'],['ice','얼음빛']]],
  cloak:['망토',[['none','없음'],['navy','남색'],['crimson','붉은색'],['forest','숲빛'],['ivory','아이보리'],['obsidian','흑요석'],['azure','푸른빛'],['plum','자두빛']]],
  face:['얼굴형',[['classic','균형'],['soft','부드러운'],['sharp','날렵한']]],
  outfit:['의상 스타일',[['armored','기사 갑옷'],['robe','마도사 로브'],['scout','정찰자 코트']]],
  accent:['장식 색상',[['gold','금빛'],['silver','은빛'],['jade','비취'],['ruby','루비'],['azure','청금']]],
- accessory:['액세서리',[['none','없음'],['earrings','귀걸이'],['circlet','티아라'],['scar','흉터'],['pendant','펜던트']]]
+ accessory:['액세서리',[['none','없음'],['earrings','귀걸이'],['circlet','티아라'],['scar','흉터'],['pendant','펜던트']]],
+ style:['날렵함',[['soft','1단계 · 부드러운 애니'],['sharp','2단계 · 날카로운 애니'],['razor','3단계 · 초날렵 애니']]]
 };
-let appearanceAngle=0,appearanceCloseup=false,appearanceRenderer=null,appearanceInitialized=false,appearanceRAF=0;
+let appearanceAngle=0,appearanceCloseup=false,appearancePose=0,previewAttackStart=0,appearanceRenderer=null,appearanceInitialized=false,appearanceRAF=0;
 for(const [key,[title,options]] of Object.entries(appearanceOptions)){const field=document.createElement('div'),lab=document.createElement('label'),sel=document.createElement('select');field.className='appearance-field';lab.textContent=title;lab.htmlFor='appearance-'+key;sel.id=lab.htmlFor;for(const [value,name] of options){const opt=document.createElement('option');opt.value=value;opt.textContent=name;sel.append(opt);}field.append(lab,sel);$('appearanceFields').append(field);sel.onchange=queueAppearance;}
 function selectedAppearance(){return Object.fromEntries(Object.keys(appearanceOptions).map(k=>[k,$('appearance-'+k).value]));}
 function setAppearance(v){for(const k of Object.keys(appearanceOptions))$('appearance-'+k).value=v[k]||window.CrazyWorld3D.AVATAR_DEFAULT[k];}
 function queueAppearance(){if(appearanceRAF)return;appearanceRAF=requestAnimationFrame(()=>{appearanceRAF=0;if($('appearancePanel').hidden||!state)return;
- const a=selectedAppearance(),model={...state.me,...state.players.find(x=>x.name===state.me.name),appearance:a};
+ const a=selectedAppearance(),model={...state.me,...state.players.find(x=>x.name===state.me.name),appearance:a,pose:appearancePose};
  if(!appearanceInitialized){appearanceInitialized=true;appearanceRenderer=window.CrazyWorld3D.create($('appearancePreviewGL'),$('appearancePreview'));}
  const drawn=appearanceRenderer?.drawPreview(model,appearanceAngle,appearanceCloseup);$('appearancePreviewGL').hidden=!drawn;
  if(!drawn)window.CrazyWorld3D.paintAvatar($('appearancePreview'),model,appearanceAngle,0,appearanceCloseup);
 });}
-$('openAppearance').onclick=()=>{if(!state||state.arena?.match)return;setAppearance(state.me.appearance||{});appearanceAngle=0;appearanceCloseup=false;$('appearanceZoom').textContent='얼굴 확대';$('appearanceFeedback').textContent='';openPanel('appearancePanel');queueAppearance();};
+$('openAppearance').onclick=()=>{if(!state||state.arena?.match)return;setAppearance(state.me.appearance||{});appearanceAngle=0;appearanceCloseup=false;appearancePose=0;previewAttackStart=0;$('appearanceZoom').textContent='얼굴 확대';$('appearanceFeedback').textContent='';openPanel('appearancePanel');queueAppearance();};
 $('closeAppearance').onclick=()=>{$('appearancePanel').hidden=true;$('map').focus();};
 $('appearanceReset').onclick=()=>{setAppearance(window.CrazyWorld3D.AVATAR_DEFAULT);queueAppearance();};
 $('appearanceLeft').onclick=()=>{appearanceAngle-=Math.PI/4;queueAppearance();};
 $('appearanceRight').onclick=()=>{appearanceAngle+=Math.PI/4;queueAppearance();};
 $('appearanceZoom').onclick=()=>{appearanceCloseup=!appearanceCloseup;$('appearanceZoom').textContent=appearanceCloseup?'전신 보기':'얼굴 확대';queueAppearance();};
 $('appearanceRandom').onclick=()=>{for(const [key,[,opts]] of Object.entries(appearanceOptions))$('appearance-'+key).value=opts[Math.floor(Math.random()*opts.length)][0];queueAppearance();};
+$('appearanceAnime').onclick=()=>{const v=selectedAppearance();setAppearance({...v,style:'razor',body:'slender',face:'sharp',hair:'asym',outfit:'scout'});queueAppearance();};
+$('appearanceAttack').onclick=()=>{if(previewAttackStart)return;appearanceCloseup=false;$('appearanceZoom').textContent='얼굴 확대';previewAttackStart=performance.now();const start=previewAttackStart;function play(t){if(previewAttackStart!==start)return;if($('appearancePanel').hidden){previewAttackStart=0;appearancePose=0;return;}const pose=window.CrazyWorld3D.poseFrame({start},t);if(appearancePose!==pose){appearancePose=pose;queueAppearance();}if(t-start<320)requestAnimationFrame(play);else{previewAttackStart=0;appearancePose=0;queueAppearance();}}requestAnimationFrame(play);};
+
 let previewPointer=null;
 for(const pc of [$('appearancePreview'),$('appearancePreviewGL')]){
  pc.addEventListener('pointerdown',e=>{if(e.button!==0)return;previewPointer={id:e.pointerId,x:e.clientX};pc.setPointerCapture(e.pointerId);});

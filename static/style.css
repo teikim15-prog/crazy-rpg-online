@@ -212,3 +212,8 @@
 .appearance-field select{background:linear-gradient(180deg,#34475d,#223248);border-color:#596a7f}
 .appearance-actions button{flex:1 0 40%}
 @media(max-width:580px){.appearance-preview{max-width:280px}.appearance-field select{font-size:14px}.appearance-actions button{min-height:40px}}
+
+/* Anime studio: crisp, restrained accents. */
+#appearanceAnime{border-color:#85c7ef;color:#cbeeff;background:#17364b}
+#appearanceAttack{border-color:#cfa876;color:#ffe4b3;background:#3a2d34}
+.appearance-preview{background:radial-gradient(ellipse at 50% 35%,#3d5072,#11182a 75%)}
