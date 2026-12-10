@@ -147,3 +147,8 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 - Existing positions migrate once to global coordinates; progression, classes, inventory, friend and duel records are preserved. Job changes are available anywhere outside duels, with existing unlock requirements.
 - Guild UI and server actions permanently retired. Historical database rows are inactive and not exposed; no player records deleted.
 - All regional waypoints, closest-town return, continuous 3D and 2D terrain and unified proximity-based combat are supported.
+
+### v0.31 — Player-centered combat & mobile controls
+- Articulated sword, greatsword, daggers, spear, bow and staff models with bounded cached action poses; no basic attack ground rings in overworld or duels. Retain damage and danger telegraphs.
+- Third-person follow camera and first-person weapon view, V toggle, drag to look, camera-relative WASD. Same camera projection for arena labels and effects.
+- Responsive touch HUD with independent analog stick, hold-to-attack, class power, recovery and three skill buttons. Canvas 2D compatibility keeps animated sprites if WebGL is unavailable. Existing game data and combat calculations unchanged.

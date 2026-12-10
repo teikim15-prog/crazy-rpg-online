@@ -60,6 +60,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v028','log','v0.28 · 불멸 방어구','불멸1~5 방어구가 추가되었습니다. 원격 장비 상점 및 월드 4 메인 퀘스트 2·4·6·8·10장 최초 완료 보상으로 획득할 수 있고, 해금 지역 사냥과 NPC 의뢰에서 무기와 방어구가 각각 독립 확률로 드랍됩니다. 기존 무기와 방어구, 강화 및 계정 데이터는 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v029','log','v0.29 · 무한 스탯 성장','스탯 1P의 효과가 현재 레벨에 정비례하며 상한이 없습니다. 힘 +5×Lv 공격력, 지능 +8×Lv 스킬 기반 공격력, 건강 +25×Lv 최대 HP, 방어력 +4×Lv입니다. 운명을 거스르는 자와 개념은 네 스탯을 모두 개념 하나로 통합하여 1P당 모든 효과를 얻습니다. 기존 배분 포인트와 레벨은 유지되고 초월 직업의 기존 포인트는 합산됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v030','log','v0.30 · 대륙 통합 오픈월드','네 개의 지도가 하나의 12,800 × 8,000 대륙으로 연결되었습니다. 44개 지역을 자유롭게 걷거나 지도에서 순간이동하고, 40개 사냥터는 권장 전투력 순으로 확인하세요. 전직은 어디서나 가능하며 기존 직업 해금 조건은 유지됩니다. 길드 기능은 영구 종료되었습니다. 계정, 장비, 스탯, 친구, 결투 및 퀘스트 기록은 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v031','log','v0.31 · 무기 액션 & 1인칭·3인칭','기본 공격의 원형 효과를 제거하고 무기 실제 휘두르기, 활 당기기·발사, 지팡이 시전 모션을 추가했습니다. V 또는 시점 버튼으로 내 캐릭터 중심 1인칭/3인칭 카메라 전환, 화면 드래그로 시선 회전, 모바일 전용 조이스틱과 공격·권능·스킬·회복 버튼을 이용하세요. 일반 사냥과 결투에 적용되며 광역기 위험 경고 및 기존 전투 판정과 능력치는 유지됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -745,7 +746,8 @@ def fight(p,magic=False,sid=None):
                 if a['hp']>before:effect('heal',a,actor=a['name'],amount=a['hp']-before)
     targets=[m for m in MOBS.values() if m['hp']>0 and distance(p,m)<reach+(20 if m['kind'] in BOSS_KINDS else 0)]
     target=min(targets,key=lambda m:distance(p,m)) if targets else None
-    effect('skill' if magic else 'attack',p,actor=p['name'],job=p['job'],radius=reach,label=spec['name'] if spec else JOB_SKILLS.get(p['job'],'필살기') if magic else '',hits=spec['hits'] if spec else 1,ranker=sid=='authority_null',arrow=bool(spec and spec['arrow']),tx=target['x'] if target else p['x']+reach,ty=target['y'] if target else p['y'])
+    aim=p.get('aim',0.);family=item_info(p['equipped']['weapon'])['family']
+    effect('skill' if magic else 'attack',p,actor=p['name'],job=p['job'],radius=reach,label=spec['name'] if spec else JOB_SKILLS.get(p['job'],'필살기') if magic else '',hits=spec['hits'] if spec else 1,ranker=sid=='authority_null',arrow=bool(spec and spec['arrow']),tx=target['x'] if target else p['x']+math.sin(aim)*reach,ty=target['y'] if target else p['y']-math.cos(aim)*reach,weapon_family=family)
     for m in targets:
         m['hitters'].add(p['name'])
         for _ in range(spec['hits'] if spec else 1):
@@ -980,7 +982,7 @@ def arena_finish(a,winner=None,reason=''):
                 first=p['npc_duels'].get(n['id'],0)==0
                 p['npc_duels'][n['id']]=p['npc_duels'].get(n['id'],0)+1
                 if first and n.get('divine'):
-                    p['arena_result']+=' · '+('정해진 운명을 거스른 대가' if n['id']=='2:god' else '운명을 정하고 만드는 자의 증표')+' · '+n['unlock_job']+' 해금! 왕도에서 전직할 수 있습니다.'
+                    p['arena_result']+=' · '+('정해진 운명을 거스른 대가' if n['id']=='2:god' else '운명을 정하고 만드는 자의 증표')+' · '+n['unlock_job']+' 해금! 어디서나 전직할 수 있습니다.'
                     effect('level',p,actor=p['name'],label=n['unlock_job']+' 해금!')
                 elif first:p['arena_result']+=' · 첫 승리 보상 '+npc_reward(p,n,True)
             say(p,p['arena_result'])
@@ -1049,7 +1051,7 @@ def arena_strike(a,f,g,magic,t,sid=None):
     if spec:cds[sid]=t+cooldown
     else:f[cd]=t+cooldown
     f['skill' if magic else 'swing']=t+.35
-    a['seq']+=1;event=dict(id=a['seq'],actor=f['name'],job=f['job'],label=spec['name'] if spec else JOB_SKILLS.get(f['job'],'필살기') if magic else '',kind='skill' if magic else 'attack',x=f['x'],y=f['y'],radius=reach,amount=0,hits=spec['hits'] if spec else 1,ranker=sid=='authority_null',arrow=bool(spec and spec['arrow']),tx=g['x'],ty=g['y'])
+    a['seq']+=1;event=dict(id=a['seq'],actor=f['name'],job=f['job'],weapon_family=f.get('gear_family',f['job']),label=spec['name'] if spec else JOB_SKILLS.get(f['job'],'필살기') if magic else '',kind='skill' if magic else 'attack',x=f['x'],y=f['y'],radius=reach,amount=0,hits=spec['hits'] if spec else 1,ranker=sid=='authority_null',arrow=bool(spec and spec['arrow']),tx=g['x'],ty=g['y'])
     healing=spec['heal'] if spec else j[8] if magic else 0
     if healing:
         before=f['hp'];f['hp']=min(f['maxhp'],f['hp']+max(1,int(f['maxhp']*healing)))
@@ -1418,6 +1420,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,combat_snapshot(p,d.get('arena_frame')))
             if path!='/api/action':return self.errorj(404,'페이지 없음')
             act=d.get('action')
+            if act in ('attack','magic','skill_use'):
+                try:
+                    aim=float(d.get('aim',p.get('aim',0.)))
+                    if math.isfinite(aim):p['aim']=math.remainder(aim,2*math.pi)
+                except (ValueError,TypeError,OverflowError):pass
             if act in ('update_alerts','announcements_read','announcement_publish'):
                 code,msg=announcement_action(p,act,d)
                 if code!=200:return self.errorj(code,msg)

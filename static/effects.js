@@ -97,15 +97,24 @@ window.CrazyFX=(()=>{
   }
   function text(ctx,p,txt,col,size,alpha){if(!p)return;ctx.globalAlpha=alpha;ctx.font='900 '+size+'px system-ui';ctx.textAlign='center';ctx.strokeStyle='#0d1220';ctx.lineWidth=4;ctx.strokeText(txt,p[0],p[1]);ctx.fillStyle=col;ctx.fillText(txt,p[0],p[1]);}
   function particles(ctx,project,e,r,col,age,alpha,count=20){ctx.fillStyle=col;ctx.globalAlpha=alpha;for(let i=0;i<count;i++){let a=e.seed+i*2.399963,rr=r*(.27+(i%7)/8)*age,p=project(e.x+Math.cos(a)*rr,e.y+Math.sin(a)*rr,12+Math.sin(Math.PI*age)*(25+i%5*8));if(!p)continue;let size=(1-age)*3+1;ctx.beginPath();ctx.arc(p[0],p[1],size,0,Math.PI*2);ctx.fill();}}
+  function attackPose(actor,t){
+    for(let i=active.length-1;i>=0;i--){const e=active[i];if(e.actor===actor&&(e.kind==='attack'||e.kind==='skill')&&t-e.start<320)return {start:e.start,angle:Math.atan2((e.tx??e.x)-e.x,(e.ty??e.y)-e.y)};}
+    return null;
+  }
+  // Straight projectile and small impact streaks; no circular basic-attack marker.
+  function weaponEffect(ctx,project,e,age,fade){
+    const kind=window.CrazyWorld3D?.weaponKind({gear_family:e.weapon_family,job:e.job})||'sword',dx=(e.tx??e.x)-e.x,dy=(e.ty??e.y)-e.y,d=Math.hypot(dx,dy)||1;
+    if(kind==='bow'||kind==='staff'){const u=clamp(age*1.7,0,1),x=e.x+dx*u,y=e.y+dy*u,tail=kind==='bow'?30:18;line(ctx,[project(x-dx/d*tail,y-dy/d*tail,27),project(x,y,27)],kind==='bow'?'#ffebbc':'#a8e9ff',kind==='bow'?3:6,fade);}
+    else if(age>.16&&age<.65){const u=clamp((age-.16)/.49,0,1),dist=Math.min(30,d*.35),x=e.x+dx/d*dist,y=e.y+dy/d*dist,half=16*(1-u);line(ctx,[project(x-dy/d*half,y+dx/d*half,32+u*12),project(x+dy/d*half,y-dx/d*half,22)],'#ffedaf',2,fade*.6);}
+  }
   function draw(ctx,project,t,low=false){
     for(let i=active.length-1;i>=0;i--)if(t-active[i].start>active[i].dur)active.splice(i,1);
     ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
     for(const e of active){const age=clamp((t-e.start)/e.dur,0,1),fade=1-age,p=project(e.x,e.y,0);if(!p)continue;const job=advanced[e.job]||e.job;let c=e.ranker?'#cf8cff':colors[job]||'#f9dc91',r=e.radius||100;
-      if(e.kind==='attack'){ring(ctx,project,e,r*(.6+.4*age),c,8*fade+2,fade,16,e.seed+age*2,Math.PI*1.35);ring(ctx,project,e,r*(.6+.4*age),'#fff5dd',2,fade,16,e.seed+age*2,Math.PI*1.35);particles(ctx,project,e,r,c,age,fade,low?5:12);}
-      else if(e.kind==='skill'||e.kind==='bossblast'){if(e.kind==='bossblast')c='#ff624c';const rr=r*(.23+.77*age);ring(ctx,project,e,rr,c,10*fade+2,fade,6);ring(ctx,project,e,rr*.83,'#ffffff',3,fade*.9,24);ring(ctx,project,e,Math.max(5,rr*.5),c,4,fade,47);particles(ctx,project,e,r,c,age,fade,low?12:32);if(advanced[e.job])ring(ctx,project,e,rr*.66,'#ffe1a2',5,fade,58);
+      if(e.kind==='attack'){weaponEffect(ctx,project,e,age,fade);}
+      else if(e.kind==='skill'||e.kind==='bossblast'){if(e.kind==='bossblast')c='#ff624c';const rr=r*(.23+.77*age),kind=window.CrazyWorld3D?.weaponKind({gear_family:e.weapon_family,job:e.job});if(e.kind==='bossblast'||e.ranker||kind==='staff'){ring(ctx,project,e,rr,c,7*fade+2,fade,6);particles(ctx,project,e,r,c,age,fade,low?8:20);}else weaponEffect(ctx,project,e,age,fade);
         if(!low&&['mage','chronomancer','chaos','dragonknight','archer'].includes(job)){for(let j=0;j<8;j++){let a=e.seed+j*Math.PI/4,xx=e.x+Math.cos(a)*rr*.7,yy=e.y+Math.sin(a)*rr*.7;line(ctx,[project(xx,yy,100*(1-age)),project(xx,yy,0)],j%2?'#fff':c,3,fade*.8);}}
         if(!low&&e.kind==='skill'){
-          if(['warrior','swordsman','assassin','shadowlord','novice'].includes(job)){for(let j=0;j<3;j++)ring(ctx,project,e,rr*(.65+j*.15),j===1?'#fff':c,5+5*fade,fade,20+j*8,e.seed+j*2.1+age*2,Math.PI*.9);}
           if(['priest','paladin'].includes(job)){ring(ctx,project,e,rr*.55,'#fcffcb',4,fade,70);for(let j=0;j<4;j++){const a=j*Math.PI/2;line(ctx,[project(e.x+Math.cos(a)*rr*.7,e.y+Math.sin(a)*rr*.7,0),project(e.x+Math.cos(a)*rr*.7,e.y+Math.sin(a)*rr*.7,80*(1-age))],'#f8ffbf',4,fade);}}
           if(job==='archer'){for(let j=0;j<12;j++){const a=e.seed+j*2.4,x=e.x+Math.cos(a)*rr*.8,y=e.y+Math.sin(a)*rr*.8;line(ctx,[project(x-20,y-20,130*(1-age)+20),project(x,y,0)],'#e0ffd2',2,fade);}}
         }
@@ -117,5 +126,5 @@ window.CrazyFX=(()=>{
       else if(e.kind==='purchase'){particles(ctx,project,e,40,'#ffdb8a',age,fade,8);}
     }ctx.restore();
   }
-  return {unlock,toggle,setVolume,setMusic,setBattle,reset,ingest,tick,draw,arenaSound:e=>sound(e.kind==='blast'?{...e,kind:'bossblast'}:e,1),ui:()=>sound({kind:'ui'},.8),status:()=>ac?.state||'off'};
+  return {unlock,toggle,setVolume,setMusic,setBattle,reset,ingest,tick,draw,attackPose,arenaSound:e=>sound(e.kind==='blast'?{...e,kind:'bossblast'}:e,1),ui:()=>sound({kind:'ui'},.8),status:()=>ac?.state||'off'};
 })();

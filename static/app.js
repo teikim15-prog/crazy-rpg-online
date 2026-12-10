@@ -1,5 +1,5 @@
 'use strict';
-const $=id=>document.getElementById(id);let signup=false,state=null,polling=false,moveBusy=false,keys=new Set(),touch=new Set(),lastChat=0,authBusy=false;
+const $=id=>document.getElementById(id);let cameraMode='third',lookYaw=0,lookPitch=0,fieldYaw=0,fieldPitch=0,joystick={x:0,y:0},lookGesture=null,suppressCanvasClick=0;let signup=false,state=null,polling=false,moveBusy=false,keys=new Set(),touch=new Set(),lastChat=0,authBusy=false;
 async function api(path,data){const r=await fetch('/api/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const obj=await r.json();if(!r.ok){let e=new Error(obj.error||'서버 연결 실패');e.status=r.status;throw e;}return obj;}
 function mode(s){signup=s;$('authTitle').textContent=s?'새 모험가 등록':'모험가 로그인';$('confirmLabel').hidden=!s;$('confirm').required=s;$('password').autocomplete=s?'new-password':'current-password';$('authSubmit').textContent=s?'회원가입 및 입장 →':'대륙 입장 →';$('loginTab').classList.toggle('selected',!s);$('signupTab').classList.toggle('selected',s);$('authError').textContent='';}
 const googleErrors={unavailable:'Google 로그인은 아직 서버 설정이 필요합니다.',rate:'잠시 후 다시 시도해 주세요.',expired:'로그인 요청이 만료되었어요. 다시 시도해 주세요.',cancelled:'Google 로그인이 취소되었어요.',failed:'Google 로그인에 실패했어요. 다시 시도해 주세요.'};
@@ -10,7 +10,7 @@ api('auth-config').then(cfg=>{$('googleLogin').disabled=!cfg.google;$('googleSta
 $('loginTab').onclick=()=>mode(false);$('signupTab').onclick=()=>mode(true);
 $('authForm').onsubmit=async e=>{e.preventDefault();if(authBusy)return;if(signup&&$('password').value!==$('confirm').value){$('authError').textContent='비밀번호가 일치하지 않습니다.';return;}authBusy=true;$('authSubmit').disabled=true;try{enter(await api(signup?'signup':'login',{name:$('name').value.trim(),password:$('password').value}));$('password').value='';$('confirm').value='';}catch(e){$('authError').textContent=e.message;}finally{authBusy=false;$('authSubmit').disabled=false;}};
 function enter(s){$('statPanel').hidden=true;statSignature='';statDraft={};$('appearancePanel').hidden=true;if($('guideDialog').open)$('guideDialog').close();skillSignature='';$('skillPanel').hidden=true;$('skillFeedback').textContent='';resetUpdates();jobSignature='';atlasSignature='';$('leaderboardPanel').hidden=true;rankData=null;rankSession++;for(const id of ['rankRows','rankOwn','rankAdmins','rankStatus'])$(id).replaceChildren();npcSig='';npcSelected='';$('npcPanel').hidden=true;socialSignature=arenaSignature='';dmTarget='';dmSignature='';$('dmPanel').hidden=true;lastArenaId='';arenaWasActive=false;$('friendPanel').hidden=true;$('arenaPanel').hidden=true;FX?.reset();state=s;$('gearPanel').hidden=true;gearCatalog=null;gearCatalogKey='';$('jobPanel').hidden=true;$('atlasPanel').hidden=true;$('auth').hidden=true;$('game').hidden=false;$('logout').hidden=false;lastChat=0;$('messages').replaceChildren();for(const id of ['shopFeedback','travelFeedback','jobFeedback','gearFeedback'])$(id).textContent='';render();$('map').focus();}
-function leave(){$('statPanel').hidden=true;statSignature='';statDraft={};$('appearancePanel').hidden=true;if($('guideDialog').open)$('guideDialog').close();rankSession++;rankData=null;$('leaderboardPanel').hidden=true;FX?.reset();state=null;keys.clear();touch.clear();$('auth').hidden=false;$('game').hidden=true;$('logout').hidden=true;$('online').textContent='WORLD ONLINE';}
+function leave(){$('statPanel').hidden=true;statSignature='';statDraft={};$('appearancePanel').hidden=true;if($('guideDialog').open)$('guideDialog').close();rankSession++;rankData=null;$('leaderboardPanel').hidden=true;FX?.reset();state=null;keys.clear();touch.clear();stopJoystick();$('auth').hidden=false;$('game').hidden=true;$('logout').hidden=true;$('online').textContent='WORLD ONLINE';}
 $('logout').onclick=async()=>{try{await api('logout',{});leave();}catch(e){$('notice').textContent=e.message;}};
 const FX=window.CrazyFX;let soundOn=true,musicOn=true;
 function unlockAudio(){FX?.unlock();if(soundOn&&FX?.status()==='running')$('soundStatus').textContent=musicOn?'효과음 + 배경음 활성화':'효과음 활성화';}
@@ -20,8 +20,17 @@ $('soundBtn').onclick=()=>{soundOn=!soundOn;FX?.toggle(soundOn);$('soundBtn').te
 $('musicBtn').onclick=()=>{musicOn=!musicOn;FX?.setMusic(musicOn);$('musicBtn').textContent=musicOn?'🎵 배경음 켜짐':'🎵 배경음 꺼짐';$('musicBtn').setAttribute('aria-pressed',String(musicOn));};
 $('volume').oninput=()=>FX?.setVolume(Number($('volume').value)/100);
 const pending=new Set();
-async function action(action,extra={},feedback=null){if(!state)return;const group=feedback||action;if(pending.has(group))return;pending.add(group);if(feedback)$(feedback).textContent='처리 중…';try{const result=await api('action',{action,...extra,arena_frame:!!state.arena?.match});if(!state)return;if(result.state){applySnapshot(result.state);}else FX?.ingest(result.effects,state.me,state.world);if(result.msg){$('notice').textContent=result.msg;if(feedback)$(feedback).textContent=result.msg;}return result;}catch(e){if(e.status===401)leave();else{$('notice').textContent=e.message;if(feedback)$(feedback).textContent=e.message;}}finally{pending.delete(group);}}
-function movement(){if(document.hidden||$('guideDialog').open)return {x:0,y:0};let has=(...k)=>k.some(v=>keys.has(v)||touch.has(v));return {x:Number(has('d','arrowright','right'))-Number(has('a','arrowleft','left')),y:Number(has('s','arrowdown','down'))-Number(has('w','arrowup','up'))};}
+async function action(action,extra={},feedback=null){if(!state)return;const group=feedback||action;if(pending.has(group))return;pending.add(group);if(feedback)$(feedback).textContent='처리 중…';try{const result=await api('action',{action,...extra,aim:lookYaw,arena_frame:!!state.arena?.match});if(!state)return;if(result.state){applySnapshot(result.state);}else FX?.ingest(result.effects,state.me,state.world);if(result.msg){$('notice').textContent=result.msg;if(feedback)$(feedback).textContent=result.msg;}return result;}catch(e){if(e.status===401)leave();else{$('notice').textContent=e.message;if(feedback)$(feedback).textContent=e.message;}}finally{pending.delete(group);}}
+function movement(){
+ if(document.hidden||$('guideDialog').open)return {x:0,y:0};
+ const has=(...k)=>k.some(v=>keys.has(v)||touch.has(v)),x=Number(has('d','arrowright','right'))-Number(has('a','arrowleft','left'))+joystick.x,y=Number(has('s','arrowdown','down'))-Number(has('w','arrowup','up'))+joystick.y,l=Math.max(1,Math.hypot(x,y));
+ if(!world3d||$('world3d').hidden)return {x:x/l,y:y/l};
+ const c=Math.cos(lookYaw),s=Math.sin(lookYaw);return {x:(x*c-y*s)/l,y:(x*s+y*c)/l};
+}
+function cameraOptions(){return {mode:cameraMode,yaw:lookYaw,pitch:lookPitch};}
+function updateCameraUI(){const supported=!!world3d&&!$('world3d').hidden;$('viewMode').disabled=!supported;$('viewMode').textContent=supported?(cameraMode==='first'?'1인칭 [V]':'3인칭 [V]'):'2D 호환';$('viewMode').setAttribute('aria-pressed',String(cameraMode==='first'&&supported));$('crosshair').hidden=!supported||cameraMode!=='first';document.querySelector('.look-hint').hidden=!supported;}
+function toggleCamera(){if(!world3d||$('world3d').hidden)return;cameraMode=cameraMode==='first'?'third':'first';try{localStorage.setItem('crazy-camera-mode',cameraMode);}catch{}updateCameraUI();}
+function stopJoystick(){joyId=null;joystick={x:0,y:0};$('joystickKnob').style.transform='translate(-50%,-50%)';}
 let latency=0;
 let lastFullArenaSync=0;
 function applySnapshot(next){
@@ -32,10 +41,10 @@ function applySnapshot(next){
 async function syncLoop(){let delay=300;if(state&&!polling){polling=true;const prev=state,m=movement(),start=performance.now();try{const compact=!!prev.arena?.match&&start-lastFullArenaSync<2000;const next=await api('sync',{...m,arena_frame:compact});if(state===prev){latency=Math.round(performance.now()-start);if(!next.arena_frame)lastFullArenaSync=start;applySnapshot(next);}delay=state?.arena?.match?85:(m.x||m.y)?95:180;}catch(e){if(e.status===401)leave();else $('notice').textContent='서버 연결 중...';delay=700;}finally{polling=false;}}setTimeout(syncLoop,document.hidden?600:delay);}
 syncLoop();
 setInterval(()=>{if(keys.has(' ')||touch.has('attack'))action('attack');},240);
-window.addEventListener('keydown',e=>{if($('guideDialog').open||!state||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||(document.activeElement.tagName==='BUTTON'&&e.key===' '))return;let k=e.key.toLowerCase();if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' ','q','e','1','2','3'].includes(k))return;e.preventDefault();keys.add(k);if(!e.repeat){if(k==='q')action('magic');if(['1','2','3'].includes(k))castSkill(Number(k));if(k==='e')action('heal');if(k===' ')action('attack');}});
-window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();touch.clear();});
-function hold(b,k){b.onpointerdown=e=>{e.preventDefault();touch.add(k);b.setPointerCapture(e.pointerId);if(k==='attack')action('attack');};for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>touch.delete(k));}
-document.querySelectorAll('[data-move]').forEach(b=>hold(b,b.dataset.move));hold($('attack'),'attack');$('magic').onclick=()=>{action('magic');$('map').focus();};$('heal').onclick=()=>{action('heal');$('map').focus();};document.querySelectorAll('[data-shop]').forEach(b=>b.onclick=()=>{action(b.dataset.shop,{},'shopFeedback');});
+window.addEventListener('keydown',e=>{if($('guideDialog').open||!state||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||(document.activeElement.tagName==='BUTTON'&&e.key===' '))return;let k=e.key.toLowerCase();if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' ','q','e','1','2','3','v'].includes(k))return;e.preventDefault();keys.add(k);if(!e.repeat){if(k==='v')toggleCamera();if(k==='q')action('magic');if(['1','2','3'].includes(k))castSkill(Number(k));if(k==='e')action('heal');if(k===' ')action('attack');}});
+window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();touch.clear();stopJoystick();});
+function hold(b,k){b.onpointerdown=e=>{e.preventDefault();touch.add(k);b.setPointerCapture(e.pointerId);if(k==='attack'&&!b.disabled)action('attack');};for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>touch.delete(k));}
+document.querySelectorAll('[data-move]').forEach(b=>hold(b,b.dataset.move));hold($('attack'),'attack');hold($('mobileAttack'),'attack');$('mobileMagic').onclick=()=>action('magic');$('mobileHeal').onclick=()=>action('heal');$('viewMode').onclick=()=>{toggleCamera();$('map').focus({preventScroll:true});};$('magic').onclick=()=>{action('magic');$('map').focus();};$('heal').onclick=()=>{action('heal');$('map').focus();};document.querySelectorAll('[data-shop]').forEach(b=>b.onclick=()=>{action(b.dataset.shop,{},'shopFeedback');});
 // In-game handbook: searchable static guidance plus authoritative live status.
 const guide=$('guideDialog');let guideCategory='all',guideSignature='';
 const guideEntries=[...document.querySelectorAll('.guide-entry')],guideNav=[...document.querySelectorAll('[data-guide-category]')];
@@ -60,20 +69,21 @@ function renderGuideLive(){
  $('guideReturn').textContent=m.return_cd>0?'🏠 귀환 '+Math.ceil(m.return_cd)+'초':'🏠 마을 귀환';
 }
 function openGuide(){
- keys.clear();touch.clear();guideSignature='';guideCategory='all';$('guideSearch').value='';
+ keys.clear();touch.clear();stopJoystick();guideSignature='';guideCategory='all';$('guideSearch').value='';
  guideNav.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.guideCategory==='all')));
  guideEntries.forEach((e,i)=>e.open=i===0);filterGuide();renderGuideLive();
  if(!guide.open)guide.showModal();$('guideSearch').focus();
 }
 $('openGuide').onclick=openGuide;$('openGameGuide').onclick=openGuide;$('closeGuide').onclick=()=>guide.close();
-guide.addEventListener('close',()=>{keys.clear();touch.clear();});
+guide.addEventListener('close',()=>{keys.clear();touch.clear();stopJoystick();});
 $('guideSearch').oninput=filterGuide;
 guideNav.forEach(b=>b.onclick=()=>{guideCategory=b.dataset.guideCategory;guideNav.forEach(n=>n.setAttribute('aria-pressed',String(n===b)));filterGuide();});
 $('guideAtlas').onclick=()=>{guide.close();$('openAtlas').click();};
 $('guideReturn').onclick=()=>{guide.close();$('townReturn').click();};
 $('guideJobs').onclick=()=>{guide.close();$('openJobs').click();};
 let skillSignature='';
-const skillButtons=[...document.querySelectorAll('[data-skill]')];
+const skillButtons=[...document.querySelectorAll('#skillBar [data-skill]')],mobileSkills=[...document.querySelectorAll('[data-mobile-skill]')];
+mobileSkills.forEach(b=>b.onclick=()=>castSkill(Number(b.dataset.mobileSkill)));
 function castSkill(slot){const b=skillButtons[slot-1];if(state?.skills&&b&&!b.disabled)action('skill_use',{slot});}
 skillButtons.forEach(b=>b.onclick=()=>{castSkill(Number(b.dataset.skill));$('map').focus();});
 $('openSkills').onclick=()=>{skillSignature='';openPanel('skillPanel');renderSkills();};
@@ -82,9 +92,9 @@ function renderSkills(){
  const sk=state?.skills;if(!sk)return;
  const match=state.arena?.match;
  $('openSkills').disabled=!!match;
- $('magic').disabled=!!sk.suppressed||!!match?.countdown;
+ $('magic').disabled=!!sk.suppressed||!!match?.countdown;$('mobileMagic').disabled=$('magic').disabled;$('mobileAttack').disabled=!!match?.countdown;$('mobileHeal').disabled=$('heal').disabled;
  $('skillSilence').textContent=sk.suppressed>0?'⚠ 권능 봉인 '+sk.suppressed.toFixed(1)+'초':'';
- skillButtons.forEach((b,i)=>{const v=sk.slots[i];const blocked=sk.suppressed>0&&v?.id!=='authority_null';b.disabled=!v||v.cd>0||blocked||!!match?.countdown;b.textContent=(i+1)+' · '+(v?v.name+(v.cd>0?' ('+v.cd.toFixed(1)+'초)':''):'빈 슬롯');b.classList.toggle('ranker-skill',v?.id==='authority_null');});
+ skillButtons.forEach((b,i)=>{const v=sk.slots[i];const blocked=sk.suppressed>0&&v?.id!=='authority_null';b.disabled=!v||v.cd>0||blocked||!!match?.countdown;b.textContent=(i+1)+' · '+(v?v.name+(v.cd>0?' ('+v.cd.toFixed(1)+'초)':''):'빈 슬롯');b.classList.toggle('ranker-skill',v?.id==='authority_null');const m=mobileSkills[i];m.disabled=b.disabled;m.textContent=v?.cd>0?v.cd.toFixed(1):String(i+1);m.title=v?.name||'빈 슬롯';m.setAttribute('aria-label',v?.name||'빈 스킬 '+(i+1));});
  if($('skillPanel').hidden)return;
  const sig=JSON.stringify([sk.catalog,sk.slots.map(v=>v?.id),state.me.gold,state.arena.wins]);
  if(sig===skillSignature)return;skillSignature=sig;
@@ -103,7 +113,7 @@ function renderSkills(){
   card.append(rank,title,desc,req,actions);list.append(card);
  }
 }
-function openPanel(id){keys.clear();touch.clear();const panel=$(id);panel.hidden=false;panel.scrollIntoView({behavior:'smooth',block:'center'});panel.focus({preventScroll:true});}
+function openPanel(id){keys.clear();touch.clear();stopJoystick();const panel=$(id);panel.hidden=false;panel.scrollIntoView({behavior:'smooth',block:'center'});panel.focus({preventScroll:true});}
 $('openShop').onclick=()=>openPanel('shopPanel');
 let gearCatalog=null,gearCatalogKey='',gearLoading=false,gearSignature='';
 const equipKey=()=>state?state.me.name+'|'+state.me.job+'|'+state.me.admin:'';
@@ -151,8 +161,8 @@ function renderJobs(){
 }
 
 $('openAtlas').onclick=()=>{$('atlasPanel').hidden=false;openPanel('atlasPanel');renderAtlas();};$('closeAtlas').onclick=()=>{$('atlasPanel').hidden=true;$('map').focus();};
-$('storyTravel').onclick=()=>{if(state?.story.target_region)travel(state.story.target_region);};function travel(id){keys.clear();touch.clear();action('travel',{region:id},'travelFeedback').then(result=>{if(result){$('atlasPanel').hidden=true;$('map').focus();}});}
-$('townReturn').onclick=()=>{keys.clear();touch.clear();action('return_town');$('map').focus();};
+$('storyTravel').onclick=()=>{if(state?.story.target_region)travel(state.story.target_region);};function travel(id){keys.clear();touch.clear();stopJoystick();action('travel',{region:id},'travelFeedback').then(result=>{if(result){$('atlasPanel').hidden=true;$('map').focus();}});}
+$('townReturn').onclick=()=>{keys.clear();touch.clear();stopJoystick();action('return_town');$('map').focus();};
 $('chatForm').onsubmit=e=>{e.preventDefault();let body=$('chatInput').value.trim();if(body){action('chat',{body});$('chatInput').value='';}$('map').focus();};
 let socialSignature='',arenaSignature='',lastArenaId='',arenaWasActive=false,dmTarget='',dmSignature='',dmBusy=false;
 function socialList(id,items,empty,make){const container=$(id);container.replaceChildren();if(!items.length){const el=document.createElement('div');el.className='social-empty';el.textContent=empty;container.append(el);return;}for(const item of items){const row=document.createElement('div');row.className='social-row';const {label,buttons}=make(item);const name=document.createElement('strong');name.textContent=label;row.append(name);for(const [label,fn,disabled] of buttons){const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=!!disabled;b.onclick=fn;row.append(b);}container.append(row);}}
@@ -187,14 +197,14 @@ function renderSocial(){
  if(fs!==socialSignature&&!$('friendPanel').hidden){socialSignature=fs;socialList('friendList',f.friends,'아직 친구가 없습니다.',x=>({label:(x.online?'🟢 ':'⚪ ')+x.name+(x.busy?' · 대전 중':''),buttons:[['메시지',()=>openDM(x.name)],['PvP 도전',()=>{openArena();duelAct('duel_request',x.name);},!x.online||x.busy||!!a.match],['삭제',()=>friendAct('friend_remove',x.name)]]}));socialList('friendIncoming',f.incoming,'받은 요청 없음',x=>({label:x,buttons:[['수락',()=>friendAct('friend_accept',x)],['거절',()=>friendAct('friend_decline',x)]]}));socialList('friendOutgoing',f.outgoing,'보낸 요청 없음',x=>({label:x,buttons:[['취소',()=>friendAct('friend_cancel',x)]]}));}
  const as=$('arenaPanel').hidden?'':JSON.stringify([a.incoming,a.outgoing,online,a.wins,a.losses,a.draws,a.last,!!a.match,me.name]);
  if(as!==arenaSignature&&!$('arenaPanel').hidden){arenaSignature=as;renderDuelTier(a);$('arenaRecord').textContent='🏆 '+a.wins+'승  ·  '+a.losses+'패  ·  '+a.draws+'무';$('arenaResult').textContent=a.last?'최근 결과: '+a.last:'';$('arenaLobby').hidden=!!a.match;const busy=!!a.match||a.incoming.length>0||a.outgoing.length>0;socialList('arenaCandidates',online,'다른 플레이어가 접속하면 도전할 수 있어요.',x=>({label:x.name+' · Lv.'+(x.admin?'∞':x.level)+(x.busy?' · 대전 중':x.admin?' · 관리자':''),buttons:[['도전',()=>duelAct('duel_request',x.name),busy||x.busy]]}));socialList('arenaIncoming',a.incoming,'받은 도전 없음',x=>({label:x,buttons:[['수락',()=>duelAct('duel_accept',x)],['거절',()=>duelAct('duel_decline',x)]]}));socialList('arenaOutgoing',a.outgoing,'보낸 도전 없음',x=>({label:x,buttons:[['취소',()=>duelAct('duel_cancel',x)]]}));}
- const match=a.match;const worldBox=$('map').parentElement;worldBox.classList.toggle('in-arena',!!match);FX?.setBattle(match);$('arenaMusic').textContent=match?'🎵 '+(match.music==='divine-judgment'?'신의 심판 · Divine Judgment':match.music==='end-of-existence'?'존재의 종말 · End of Existence':'결투 음악'):'';$('arenaHud').hidden=!match;$('heal').disabled=!!match&&(!match.healing_allowed||match.countdown>0||match.heal_cd>0||me.potions<=0);$('heal').textContent=match?.healing_allowed?(match.heal_cd>0?'회복 '+match.heal_cd.toFixed(1)+'초':'🧪 회복 [E] · '+me.potions):'🧪 회복 [E]';
+ const match=a.match;const hp=match?.fighters.find(f=>f.name===me.name)||me;$('mobileHP').textContent=me.admin?'HP ∞':'HP '+rankNum(hp.hp)+' / '+rankNum(hp.maxhp);$('mobileHpBar').style.width=Math.max(0,Math.min(100,100*hp.hp/hp.maxhp))+'%';const worldBox=$('map').parentElement;worldBox.classList.toggle('in-arena',!!match);FX?.setBattle(match);$('arenaMusic').textContent=match?'🎵 '+(match.music==='divine-judgment'?'신의 심판 · Divine Judgment':match.music==='end-of-existence'?'존재의 종말 · End of Existence':'결투 음악'):'';$('arenaHud').hidden=!match;$('heal').disabled=!!match&&(!match.healing_allowed||match.countdown>0||match.heal_cd>0||me.potions<=0);$('heal').textContent=match?.healing_allowed?(match.heal_cd>0?'회복 '+match.heal_cd.toFixed(1)+'초':'🧪 회복 [E] · '+me.potions):'🧪 회복 [E]';
  for(const id of ['townReturn','openShop','openGear','openAppearance','openStats','openAtlas','openJobs'])if(match)$(id).disabled=true;else if(id!=='townReturn')$(id).disabled=false;
  if(match){$('arenaTimer').textContent=match.countdown>0?'시작 '+Math.ceil(match.countdown)+'초':match.divine?'시간 제한 없음':Math.ceil(match.remaining)+'초';$('arenaMatchStatus').textContent='1 VS 1 · '+match.fighters.map(x=>x.name+' '+(x.admin?'HP ∞':x.hp.toLocaleString()+'/'+x.maxhp.toLocaleString())).join('  |  ')+(match.divine?(match.warning?' · ⚠ 광역기 범위 밖으로 이동!':match.exposed?' · 약점 노출 '+match.exposed.toFixed(1)+'초':' · 회복 물약 허용 · 깨라고 만든 게 아니다.'):'');$('zone').textContent=match.divine?'✦ 운명의 경계':match.npc?'⚔ NPC 결투 아레나':'⚔ PvP 아레나';const af=match.fighters.find(x=>x.name===me.name);if(af){$('combatPower').textContent='⚔ 전투력 '+(me.admin?'∞':Number(me.combat_power).toLocaleString('ko-KR'));$('hpbar').style.width=100*af.hp/af.maxhp+'%';$('profile').textContent=af.name+' · '+(af.admin?'ADMIN Lv.∞ / HP ∞ / 공격력 ∞':'Lv.'+af.level+' / HP '+af.hp+'/'+af.maxhp+' / 공격력 '+af.atk+' / 스킬 기반 공격력 '+(af.skill_atk??af.atk)+' / 방어력 '+af.defense)+' · '+af.weapon_rank+' / '+af.armor_rank+(match.healing_allowed?' · 물약 '+me.potions+'개':' · 물약 금지');}$('realmTitle').textContent=match.divine?'초월의 전당':'결투의 전당';$('realmEyebrow').textContent=match.npc?'NPC ARENA / LIVE':'PVP ARENA / LIVE';$('magic').textContent=match.fighters.find(x=>x.name===me.name)?.skill_cd>0?'⚡ '+match.fighters.find(x=>x.name===me.name).skill_cd.toFixed(1)+'초':'⚡ '+me.skill_name+' [Q]';
- if(match.id!==lastArenaId){lastArenaId=match.id;lastFullArenaSync=performance.now();keys.clear();touch.clear();for(const id of ['friendPanel','arenaPanel','gearPanel','appearancePanel','statPanel','atlasPanel','jobPanel','npcPanel','skillPanel'])$(id).hidden=true;$('map').focus();}}
- else if(arenaWasActive){arenaWasActive=false;arenaSignature='';keys.clear();touch.clear();openArena();}
+ if(match.id!==lastArenaId){fieldYaw=lookYaw;fieldPitch=lookPitch;const self=match.fighters.find(f=>f.name===me.name),enemy=match.fighters.find(f=>f.name!==me.name);if(self&&enemy)lookYaw=Math.atan2(enemy.x-self.x,self.y-enemy.y);lookPitch=0;lastArenaId=match.id;lastFullArenaSync=performance.now();keys.clear();touch.clear();stopJoystick();for(const id of ['friendPanel','arenaPanel','gearPanel','appearancePanel','statPanel','atlasPanel','jobPanel','npcPanel','skillPanel'])$(id).hidden=true;$('map').focus();}}
+ else if(arenaWasActive){lookYaw=fieldYaw;lookPitch=fieldPitch;arenaWasActive=false;arenaSignature='';keys.clear();touch.clear();stopJoystick();openArena();}
  arenaWasActive=!!match;
 }
-let arenaAnimId='',arenaEventSeq=-1,arenaParticles=[],arenaPositions=new Map(),arenaTime=0,arenaSnapshot=null,arenaBackdrop=new Map(),arenaSlow=0,arenaFast=0,arenaLow=false;
+let arenaPoses=new Map(),arenaAnimId='',arenaEventSeq=-1,arenaParticles=[],arenaPositions=new Map(),arenaTime=0,arenaSnapshot=null,arenaBackdrop=new Map(),arenaSlow=0,arenaFast=0,arenaLow=false;
 const arenaProject=(x,y,h=0)=>window.CrazyWorld3D.arenaProject(x,y,h);
 function arenaBackground(divine){
  if(arenaBackdrop.has(divine))return arenaBackdrop.get(divine);
@@ -217,7 +227,7 @@ function arenaBackground(divine){
  arenaBackdrop.set(divine,b);return b;
 }
 function drawArena(t){const a=state.arena.match,me=state.me,c=ctx;
- if(arenaAnimId!==a.id){arenaAnimId=a.id;arenaEventSeq=-1;arenaParticles=[];arenaPositions.clear();arenaTime=t;arenaSnapshot=null;arenaSlow=arenaFast=0;arenaLow=false;}
+ if(arenaAnimId!==a.id){arenaAnimId=a.id;arenaEventSeq=-1;arenaParticles=[];arenaPositions.clear();arenaPoses.clear();arenaTime=t;arenaSnapshot=null;arenaSlow=arenaFast=0;arenaLow=false;}
  const dt=Math.min(.05,Math.max(0,(t-arenaTime)/1000));arenaTime=t;
  const next=a!==arenaSnapshot;arenaSnapshot=a;
  const input=movement(),factor=1-Math.exp(-dt*15);
@@ -226,26 +236,27 @@ function drawArena(t){const a=state.arena.match,me=state.me,c=ctx;
  if(own&&!a.countdown&&(input.x||input.y)){const d=Math.max(1,Math.hypot(input.x,input.y));if(next){p.x+=dx*.45;p.y+=dy*.45;}p.x=Math.max(65,Math.min(895,p.x+input.x/d*210*dt));p.y=Math.max(80,Math.min(520,p.y+input.y/d*210*dt));if(Math.hypot(dx,dy)>65){p.x=f.x;p.y=f.y;}p.moving=true;}
  else{p.x+=dx*factor;p.y+=dy*factor;p.moving=Math.hypot(dx,dy)>2;}
  }
- for(const e of a.events){if(e.id<=arenaEventSeq)continue;arenaEventSeq=Math.max(arenaEventSeq,e.id);arenaParticles.push({...e,start:t});FX?.arenaSound(e);}
+ for(const e of a.events){if(e.id<=arenaEventSeq)continue;arenaEventSeq=Math.max(arenaEventSeq,e.id);arenaParticles.push({...e,start:t});if(e.kind==='attack'||e.kind==='skill')arenaPoses.set(e.actor,{start:t,angle:Math.atan2(e.tx-e.x,e.ty-e.y)});FX?.arenaSound(e);}
  arenaParticles=arenaParticles.filter(e=>t-e.start<650).slice(-16);
  const low=quality==='low'||arenaLow;
- const gl=world3d?.drawArena(a,me,arenaPositions,t,low);$('world3d').hidden=!gl;
+ const gl=world3d?.drawArena(a,me,arenaPositions,t,low,cameraOptions(),arenaPoses);$('world3d').hidden=!gl;if(!gl)resizeGameCanvas();const at=gl?(x,y,h=0)=>world3d.projectArena(x,y,h):arenaProject;
  c.clearRect(0,0,W,H);if(!gl)c.drawImage(arenaBackground(a.divine),0,0);
  c.save();
- const ring=(x,y,r,h,col,width,alpha=1,fill=false)=>{c.globalAlpha=alpha;c.beginPath();const segments=low?20:36;for(let i=0;i<=segments;i++){const ang=2*Math.PI*i/segments,p=arenaProject(x+Math.cos(ang)*r,y+Math.sin(ang)*r,h);i?c.lineTo(...p):c.moveTo(...p);}if(fill){c.fillStyle=col;c.fill();}else{c.lineWidth=width;c.strokeStyle=col;c.stroke();}c.globalAlpha=1;};
- if(a.warning){const w=a.warning;ring(w.x,w.y,w.radius,4,'#ff254f',1,.30,true);ring(w.x,w.y,w.radius,4,'#ff788d',4);const p=arenaProject(w.x,w.y,20);label('⚠ 광역기! 피하세요!',...p,'#fff0ae',21);}
- for(const e of arenaParticles){const age=Math.max(0,(t-e.start)/650),fade=1-age,col=e.kind==='blast'?'#ff507a':e.kind==='heal'?'#76f5b5':e.ranker?'#d78bff':e.kind==='skill'?'#e3a8ff':'#ffcf7c',r=e.radius*(.55+.45*age);
- ring(e.x,e.y,r,6,col,4,fade);if(!low&&e.kind==='skill')ring(e.x,e.y,r*.82,25+age*30,'#fff2d6',2,fade);
- if(e.arrow){const dx=e.tx-e.x,dy=e.ty-e.y,d=Math.hypot(dx,dy)||1;for(let i=0;i<Math.min(e.hits,12);i++){let u=Math.min(1,Math.max(0,age*2.3-i*.12)),o=(i-(e.hits-1)/2)*9,x=e.x+dx*u-dy/d*o,y=e.y+dy*u+dx/d*o;c.globalAlpha=fade;c.strokeStyle='#e5ffab';c.lineWidth=3;c.beginPath();c.moveTo(...arenaProject(x-dx/d*42,y-dy/d*42,22));c.lineTo(...arenaProject(x,y,22));c.stroke();}}
- c.globalAlpha=fade;if(e.label)label(e.label,...arenaProject(e.x,e.y,80+age*30),'#eecbff',17);if(e.amount)label((e.hits>1?e.hits+' HIT · ':'')+'-'+e.amount,...arenaProject(e.tx,e.ty,65+age*55),'#ff8b8b',20);if(e.heal)label('+'+e.heal,...arenaProject(e.x,e.y,65+age*55),'#76f5b5',20);c.globalAlpha=1;}
- for(const f of [...a.fighters].sort((a,b)=>arenaPositions.get(a.name).y-arenaPositions.get(b.name).y)){const own=f.name===me.name,p=arenaPositions.get(f.name),[x,y]=arenaProject(p.x,p.y,2),boss=a.divine&&f.npc,k=boss?1.5:1;
- if(!gl){const sprite=window.CrazyWorld3D.sprite(f),bob=p.moving?Math.sin(t/85)*1.5:0;const sw=58*k,sh=sw*sprite.height/sprite.width;c.drawImage(sprite,x-sw/2,y-sh*.91+bob,sw,sh);}
- const h=boss?105:75,[lx,ly]=arenaProject(p.x,p.y,h);
- rect(lx-38,ly-1,76,7,'#131a28');rect(lx-38,ly-1,76*Math.max(0,Math.min(1,f.hp/f.maxhp)),7,own?'#65edc7':'#ff7185');label(f.name+' · '+(f.admin?'∞':f.hp.toLocaleString()),lx,ly-7,own?'#c2fff1':'#ffe6c0',14);
- if(boss&&a.exposed)label('약점 노출!',lx,ly-27,'#ffe08b',17);label(f.weapon_rank+' / '+f.armor_rank,x,y+18,'#e8d5a3',12);
+ const ring=(x,y,r,h,col,width,alpha=1,fill=false)=>{if(!at(x,y,h)&&!gl)return;c.globalAlpha=alpha;c.beginPath();const segments=low?20:36;let started=false;for(let i=0;i<=segments;i++){const ang=2*Math.PI*i/segments,p=at(x+Math.cos(ang)*r,y+Math.sin(ang)*r,h);if(!p){started=false;continue;}if(started)c.lineTo(...p);else{c.moveTo(...p);started=true;}}if(fill){c.fillStyle=col;c.fill();}else{c.lineWidth=width;c.strokeStyle=col;c.stroke();}c.globalAlpha=1;};
+ const tag=(txt,x,y,h,col,size)=>{const p=at(x,y,h);if(p)label(txt,...p,col,size);};
+ const streak=(p,q,col,width,alpha)=>{if(!p||!q)return;c.globalAlpha=alpha;c.strokeStyle=col;c.lineWidth=width;c.beginPath();c.moveTo(...p);c.lineTo(...q);c.stroke();c.globalAlpha=1;};
+ if(a.warning){const w=a.warning;ring(w.x,w.y,w.radius,4,'#ff254f',1,.30,true);ring(w.x,w.y,w.radius,4,'#ff788d',4);tag('⚠ 광역기! 피하세요!',w.x,w.y,20,'#fff0ae',21);}
+ for(const e of arenaParticles){const age=Math.max(0,(t-e.start)/650),fade=1-age,col=e.kind==='blast'?'#ff507a':e.kind==='heal'?'#76f5b5':e.ranker?'#d78bff':'#ffcf7c',r=e.radius*(.55+.45*age),kind=window.CrazyWorld3D.weaponKind({gear_family:e.weapon_family,job:e.job});
+ if(e.kind==='blast'||e.kind==='heal'||(e.kind==='skill'&&(e.ranker||kind==='staff')))ring(e.x,e.y,r,6,col,4,fade);
+ if(e.arrow||((e.kind==='attack'||e.kind==='skill')&&['bow','staff'].includes(kind))){const dx=e.tx-e.x,dy=e.ty-e.y,d=Math.hypot(dx,dy)||1;for(let i=0;i<Math.min(e.arrow?e.hits:1,12);i++){let u=Math.min(1,Math.max(0,age*2.3-i*.12)),o=(i-((e.hits||1)-1)/2)*9,x=e.x+dx*u-dy/d*o,y=e.y+dy*u+dx/d*o;streak(at(x-dx/d*34,y-dy/d*34,30),at(x,y,30),kind==='staff'?'#aeeaff':'#e5ffab',3,fade);}}
+ c.globalAlpha=fade;if(e.label)tag(e.label,e.x,e.y,80+age*30,'#eecbff',17);if(e.amount)tag((e.hits>1?e.hits+' HIT · ':'')+'-'+e.amount,e.tx,e.ty,65+age*55,'#ff8b8b',20);if(e.heal)tag('+'+e.heal,e.x,e.y,65+age*55,'#76f5b5',20);c.globalAlpha=1;}
+ for(const f of [...a.fighters].sort((a,b)=>arenaPositions.get(a.name).y-arenaPositions.get(b.name).y)){const own=f.name===me.name,p=arenaPositions.get(f.name),ground=at(p.x,p.y,2),boss=a.divine&&f.npc,k=boss?1.5:1;if(gl&&own&&cameraMode==='first')continue;
+ if(!gl&&ground){const strike=arenaPoses.get(f.name),pose=window.CrazyWorld3D.poseFrame(strike,t),sprite=window.CrazyWorld3D.sprite(f,strike?.angle||-.18,pose),bob=p.moving?Math.sin(t/85)*1.5:0,sw=58*k,sh=sw*sprite.height/sprite.width;c.drawImage(sprite,ground[0]-sw/2,ground[1]-sh*.91+bob,sw,sh);}
+ const head=at(p.x,p.y,boss?105:75);if(head){const [lx,ly]=head;rect(lx-38,ly-1,76,7,'#131a28');rect(lx-38,ly-1,76*Math.max(0,Math.min(1,f.hp/f.maxhp)),7,own?'#65edc7':'#ff7185');label(f.name+' · '+(f.admin?'∞':f.hp.toLocaleString()),lx,ly-7,own?'#c2fff1':'#ffe6c0',14);if(boss&&a.exposed)label('약점 노출!',lx,ly-27,'#ffe08b',17);}
  }
- if(a.countdown>0)label(String(Math.ceil(a.countdown)),480,270,'#ffdd87',70);
- label(a.divine?'TRANSCENDENCE · 초월의 전당':a.npc?'COLOSSEUM · NPC CHALLENGE':'COLOSSEUM · PVP ARENA',480,30,'#f1d59b',20);c.restore();
+ if(a.countdown>0)label(String(Math.ceil(a.countdown)),W/2,H/2,'#ffdd87',70);
+ c.restore();
+
 }
 
 let npcSig='',npcSelected='';
@@ -258,8 +269,8 @@ function renderNPC(){if(!state?.npcs)return;const npcs=state.npcs,match=state.ar
  const quest=document.createElement('p');quest.textContent=n.title+' · '+n.target_name+' '+(n.progress??0)+'/'+n.goal+(n.cooldown?' · 재의뢰 '+n.cooldown+'초':'');
  const reward=document.createElement('div');reward.className='npc-reward';reward.textContent='보상 '+n.gold.toLocaleString()+' G · '+n.xp.toLocaleString()+' XP · 장비 '+n.reward_grade;const duel=document.createElement('p');duel.textContent='NPC 결투 승리 '+n.duel_wins+'회 · 첫 승리 보상 지급';
  const actions=document.createElement('div');actions.className='npc-actions';const add=(txt,fn,disabled)=>{const b=document.createElement('button');b.type='button';b.textContent=txt;b.disabled=!!disabled;b.onclick=fn;actions.append(b);};
- if(n.divine){quest.textContent=n.title+' · 최대 체력 '+n.maxhp.toLocaleString()+' · 광역 공격 · 물약 허용';reward.textContent=n.lore||'깨라고 만든 게 아니다.';duel.textContent=n.duel_wins?'✦ 운명을 넘어선 기록 · 어디서나 '+n.unlock_job+' 전직 가능':!n.unlocked?'🔒 운명을 거스르는 자에게만 열린 경계. 필수 진행 대상 아님.':'필수 진행 대상 아님 · 쓰러뜨린 경우에만 '+n.unlock_job+' 영구 해금';if(!n.near)add('왕도 이동',()=>{keys.clear();touch.clear();action('travel',{region:n.region},'npcFeedback');},!n.unlocked||match);add('⚠ 운명에 맞서기',()=>action('npc_duel',{npc:n.id},'npcFeedback'),!n.near||!n.unlocked||match);card.append(h,loc,quest,reward,duel,actions);return card;}
- if(!n.near)add('지역 이동',()=>{keys.clear();touch.clear();action('travel',{region:n.region},'npcFeedback');},!n.unlocked||match);
+ if(n.divine){quest.textContent=n.title+' · 최대 체력 '+n.maxhp.toLocaleString()+' · 광역 공격 · 물약 허용';reward.textContent=n.lore||'깨라고 만든 게 아니다.';duel.textContent=n.duel_wins?'✦ 운명을 넘어선 기록 · 어디서나 '+n.unlock_job+' 전직 가능':!n.unlocked?'🔒 운명을 거스르는 자에게만 열린 경계. 필수 진행 대상 아님.':'필수 진행 대상 아님 · 쓰러뜨린 경우에만 '+n.unlock_job+' 영구 해금';if(!n.near)add('왕도 이동',()=>{keys.clear();touch.clear();stopJoystick();action('travel',{region:n.region},'npcFeedback');},!n.unlocked||match);add('⚠ 운명에 맞서기',()=>action('npc_duel',{npc:n.id},'npcFeedback'),!n.near||!n.unlocked||match);card.append(h,loc,quest,reward,duel,actions);return card;}
+ if(!n.near)add('지역 이동',()=>{keys.clear();touch.clear();stopJoystick();action('travel',{region:n.region},'npcFeedback');},!n.unlocked||match);
  if(n.progress===null)add(n.cooldown?'대기 중':'의뢰 수락',()=>action('npc_accept',{npc:n.id},'npcFeedback'),!n.near||!n.unlocked||!!n.cooldown||match);
  else add(n.progress>=n.goal?'보상 받기':'사냥 진행 중',()=>action('npc_claim',{npc:n.id},'npcFeedback'),!n.near||n.progress<n.goal||!n.unlocked||match);
  add('⚔ NPC 결투',()=>action('npc_duel',{npc:n.id},'npcFeedback'),!n.near||!n.unlocked||match);card.append(h,loc,quest,reward,duel,actions);return card;}));
@@ -361,7 +372,7 @@ function renderAtlas(){if(!state?.world)return;const {world,me,story}=state;cons
 }
 $('minimap').onclick=()=>$('openAtlas').click();
 $('atlasMap').onclick=e=>{if(!state)return;const b=e.currentTarget.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*state.world.width,y=(e.clientY-b.top)/b.height*state.world.height;const r=state.world.regions.find(r=>x>=r.bounds[0]&&x<=r.bounds[1]&&y>=r.bounds[2]&&y<=r.bounds[3]);if(r)travel(r.id);};
-const canvas=$('map'),ctx=canvas.getContext('2d'),W=960,H=600;
+const canvas=$('map'),ctx=canvas.getContext('2d');let W=960,H=600;
 function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h);}function label(s,x,y,color='#fff',size=12){ctx.font=`bold ${size}px system-ui`;ctx.textAlign='center';ctx.fillStyle='#142028';ctx.fillText(s,x+1,y+2);ctx.fillStyle=color;ctx.fillText(s,x,y);}function tree(x,y){rect(x-5,y-6,10,22,'#674f3e');rect(x-22,y-34,44,29,'#254f3b');rect(x-15,y-45,30,30,'#38704b');rect(x-11,y-41,9,14,'#58935f');}
 const world3d=window.CrazyWorld3D?.create($('world3d'),canvas);
 const statMeta={strength:['💪 힘'],intelligence:['✦ 지능'],concept:['∞ 개념'],health:['♥ 건강'],defense:['🛡 방어력']};
@@ -425,10 +436,25 @@ $('appearanceLeft').onclick=()=>{appearanceAngle-=Math.PI/4;queueAppearance();};
 $('appearanceRight').onclick=()=>{appearanceAngle+=Math.PI/4;queueAppearance();};
 $('appearanceForm').onsubmit=async e=>{e.preventDefault();if(!state||state.arena?.match)return;const b=$('appearanceSave');b.disabled=true;try{await action('appearance_save',{appearance:selectedAppearance()},'appearanceFeedback');}finally{b.disabled=false;}};
 
+// Mobile analog stick uses independent pointer capture: move and attack at once.
+const joy=$('joystick');
+let joyId=null;
+function joyMove(e){const r=joy.getBoundingClientRect(),radius=r.width*.38,dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,len=Math.hypot(dx,dy),scale=Math.max(1,len/radius);joystick={x:len<7?0:dx/scale/radius,y:len<7?0:dy/scale/radius};$('joystickKnob').style.transform='translate(calc(-50% + '+(dx/scale)+'px),calc(-50% + '+(dy/scale)+'px))';}
+joy.addEventListener('pointerdown',e=>{if(joyId!==null)return;e.preventDefault();joyId=e.pointerId;joy.setPointerCapture(e.pointerId);joyMove(e);});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e);});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])joy.addEventListener(ev,e=>{if(e.pointerId===joyId){joyId=null;stopJoystick();}});
+window.addEventListener('blur',()=>{joyId=null;stopJoystick();lookGesture=null;});
+canvas.addEventListener('pointerdown',e=>{if(!state||!world3d||$('world3d').hidden||e.button!==0||lookGesture)return;lookGesture={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener('pointermove',e=>{const g=lookGesture;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(g.moved||Math.abs(dx)+Math.abs(dy)>4){g.moved=true;lookYaw=(lookYaw+dx*.009)%(Math.PI*2);lookPitch=Math.max(-.48,Math.min(.36,lookPitch-dy*.004));g.x=e.clientX;g.y=e.clientY;}});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(lookGesture?.id===e.pointerId){if(lookGesture.moved)suppressCanvasClick=performance.now()+350;lookGesture=null;}});
+try{if(localStorage.getItem('crazy-camera-mode')==='first')cameraMode='first';}catch{}
+let lastCanvasShape='',lastResizeCheck=0,lastResizeGL=null;
+function resizeGameCanvas(){const gl=!!world3d&&!$('world3d').hidden,t=performance.now();if(lastResizeGL===gl&&t-lastResizeCheck<400)return;lastResizeGL=gl;lastResizeCheck=t;const box=canvas.getBoundingClientRect(),h=gl?Math.max(400,Math.round(960*box.height/Math.max(1,box.width))):600,key=gl+':'+h;if(key===lastCanvasShape)return;lastCanvasShape=key;W=960;H=h;canvas.width=W;canvas.height=H;arenaBackdrop.clear();updateCameraUI();}
+window.addEventListener('resize',()=>{lastResizeCheck=0;});
 let quality='high',fps=0,frameCount=0,fpsAt=performance.now(),worldSlow=0,worldFast=0,worldAutoLow=false;
 $('quality').onclick=()=>{quality=quality==='high'?'low':'high';$('quality').textContent='그래픽: '+(quality==='high'?'높음':'낮음');if(world3d)world3d.setQuality(quality==='low'||worldAutoLow?'low':'high');};
-if(!world3d){$('world3d').hidden=true;$('quality').textContent='입체 호환 모드';}
-canvas.addEventListener('click',e=>{if(!state||state.arena?.match)return;const hit=world3d?.hitBuilding?.(e);if(hit){if(hit.startsWith('npc:'))openNPC(hit.slice(4));else if(hit==='shop')openPanel('shopPanel');return;}if(world3d&&!$('world3d').hidden)return;const b=canvas.getBoundingClientRect(),me=state.me,ox=Math.max(0,Math.min(state.world.width-W,me.x-W/2)),oy=Math.max(0,Math.min(state.world.height-H,me.y-H/2));const x=ox+(e.clientX-b.left)/b.width*W,y=oy+(e.clientY-b.top)/b.height*H;const npc=state.npcs?.find(n=>Math.hypot(x-n.x,y-n.y)<48);if(npc){openNPC(npc.id);return;}if(y%4000>1850&&y%4000<1935&&x%6400>3050&&x%6400<3150)openPanel('shopPanel');});
+if(!world3d){$('world3d').hidden=true;$('quality').textContent='입체 호환 모드';}updateCameraUI();
+canvas.addEventListener('click',e=>{if(performance.now()<suppressCanvasClick||!state||state.arena?.match)return;const hit=world3d?.hitBuilding?.(e);if(hit){if(hit.startsWith('npc:'))openNPC(hit.slice(4));else if(hit==='shop')openPanel('shopPanel');return;}if(world3d&&!$('world3d').hidden)return;const b=canvas.getBoundingClientRect(),me=state.me,ox=Math.max(0,Math.min(state.world.width-W,me.x-W/2)),oy=Math.max(0,Math.min(state.world.height-H,me.y-H/2));const x=ox+(e.clientX-b.left)/b.width*W,y=oy+(e.clientY-b.top)/b.height*H;const npc=state.npcs?.find(n=>Math.hypot(x-n.x,y-n.y)<48);if(npc){openNPC(npc.id);return;}if(y%4000>1850&&y%4000<1935&&x%6400>3050&&x%6400<3150)openPanel('shopPanel');});
 const sectorOffsets=[[1,0,0],[2,6400,0],[3,6400,4000],[4,0,4000]];
 // Realm-specific scenery for devices without WebGL; gameplay coordinates stay unchanged.
 let fallbackTerrain=null;
@@ -490,9 +516,9 @@ function drawRealmTerrain(world,ox,oy,ctx=canvas.getContext('2d'),W=960,H=600){
  if(realm!==1){const b=biomes[realm===2?'abyss':realm===4?'engine':'oblivion'];const a=b?.accent||th.accent;for(const r of [75,115,170])ring(5900,650,r,a,4);for(let k=0;k<8;k++){let ang=k*Math.PI/4,x=5900+170*Math.cos(ang),y=650+140*Math.sin(ang);if(realm>=3&&b)decor(x,y,b,k);else gem(x,y,55,a);}}
  label(realm===2?'혼돈의 성역':realm===3?'종언의 성역':realm===4?'영겁의 기관실':'최종 보스 성',5900,510,'#ffdfba',18);
 }
-function draw(t){if(state&&!document.hidden){FX?.tick(state.me,movement(),t);frameCount++;if(t-fpsAt>1000){fps=Math.round(frameCount*1000/(t-fpsAt));fpsAt=t;frameCount=0;if(state.arena?.match){arenaSlow=fps<43?arenaSlow+1:0;arenaFast=fps>=55?arenaFast+1:0;if(arenaSlow>=2)arenaLow=true;if(arenaFast>=8)arenaLow=false;}else{worldSlow=fps<37?worldSlow+1:0;worldFast=fps>=55?worldFast+1:0;if(worldSlow>=3)worldAutoLow=true;if(worldFast>=10)worldAutoLow=false;world3d?.setQuality(quality==='low'||worldAutoLow?'low':'high');}$('performance').textContent=fps+' FPS · '+latency+' ms'+((state.arena?.match?arenaLow:worldAutoLow)?' · 자동 최적화':'');}
+function draw(t){if(state&&!document.hidden){resizeGameCanvas();FX?.tick(state.me,movement(),t);frameCount++;if(t-fpsAt>1000){fps=Math.round(frameCount*1000/(t-fpsAt));fpsAt=t;frameCount=0;if(state.arena?.match){arenaSlow=fps<43?arenaSlow+1:0;arenaFast=fps>=55?arenaFast+1:0;if(arenaSlow>=2)arenaLow=true;if(arenaFast>=8)arenaLow=false;}else{worldSlow=fps<37?worldSlow+1:0;worldFast=fps>=55?worldFast+1:0;if(worldSlow>=3)worldAutoLow=true;if(worldFast>=10)worldAutoLow=false;world3d?.setQuality(quality==='low'||worldAutoLow?'low':'high');}$('performance').textContent=fps+' FPS · '+latency+' ms'+((state.arena?.match?arenaLow:worldAutoLow)?' · 자동 최적화':'');}
 if(state.arena?.match){drawArena(t);requestAnimationFrame(draw);return;}
-if(world3d&&world3d.draw(state,movement(),t)){$('world3d').hidden=false;requestAnimationFrame(draw);return;}
-const {me,players,mobs,world}=state;const ox=Math.max(0,Math.min(world.width-W,me.x-W/2)),oy=Math.max(0,Math.min(world.height-H,me.y-H/2));ctx.save();ctx.clearRect(0,0,W,H);ctx.translate(-ox,-oy);drawRealmTerrainCached(world,ox,oy);
+if(world3d&&world3d.draw(state,movement(),t,cameraOptions())){$('world3d').hidden=false;requestAnimationFrame(draw);return;}
+$('world3d').hidden=true;resizeGameCanvas();const {me,players,mobs,world}=state;const ox=Math.max(0,Math.min(world.width-W,me.x-W/2)),oy=Math.max(0,Math.min(world.height-H,me.y-H/2));ctx.save();ctx.clearRect(0,0,W,H);ctx.translate(-ox,-oy);drawRealmTerrainCached(world,ox,oy);
 for(const n of state.npcs||[]){if(!n.unlocked||n.x<ox-60||n.x>ox+W+60||n.y<oy-60||n.y>oy+H+60)continue;rect(n.x-11,n.y-18,22,27,'#d4a65c');rect(n.x-9,n.y-30,18,15,'#f4d1aa');rect(n.x-13,n.y-33,26,7,'#554c77');label((n.progress!==null&&n.progress>=n.goal?'?':'!')+' '+n.name,n.x,n.y-44,'#ffe48b',13);}
-const all=[...players.map(p=>({...p,player:true})),...mobs].sort((a,b)=>a.y-b.y);for(const p of all){let {x,y}=p;if(x<ox-160||x>ox+W+160||y<oy-160||y>oy+H+160)continue;const own=p.name===me.name&&p.player;let r=['boss','abyss','oblivion','engine'].includes(p.kind)?30:p.kind==='guardian'?23:17;if(p.warning){ctx.fillStyle='#ff2a2940';ctx.strokeStyle='#ff6560';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,155,0,Math.PI*2);ctx.fill();ctx.stroke();}ctx.fillStyle='#08181388';ctx.beginPath();ctx.ellipse(x,y+12,r,7,0,0,Math.PI*2);ctx.fill();if(p.player){const sprite=window.CrazyWorld3D.sprite(p),sw=49,sh=sw*sprite.height/sprite.width;ctx.drawImage(sprite,x-sw/2,y-sh*.91,sw,sh);if(p.swing){ctx.strokeStyle='#ffdf7f';ctx.lineWidth=5;ctx.beginPath();ctx.arc(x,y,65,0,Math.PI*2);ctx.stroke();}label(p.name+(p.admin?' ADMIN Lv.∞':' Lv.'+p.level),x,y-42,own?'#96e4ff':'#ffe5a2');}else{const color={slime:'#8ad871',potato:'#e0ab68',chicken:'#f3de8e',boss:'#d25c64',guardian:'#8d84b7',wolf:'#a6b6be',golem:'#b09267',ice:'#93ddf3',fire:'#f78746',dragon:'#9f80d6',astral:'#83c6d9',ruin:'#b7a79a',beast:'#8ebeb0',knight:'#6d739b',shadow:'#534977',titan:'#bdaa85',frost:'#bee9ef',inferno:'#d96362',wyrm:'#9d7bde',abyss:'#782b90',nebula:'#7f9ae4',crystal:'#b998ef',storm:'#75c8dc',sanctum:'#e6c06b',void:'#7160a1',meteor:'#cc8467',eternal:'#b9e8ef',eclipse:'#e96988',celestial:'#9d90ee',oblivion:'#9d4ed9',rustwood:'#67a98a',foundry:'#df773f',archive:'#8f9ad1',rail:'#ac8a65',reactor:'#4de2e9',glass:'#d8c4a2',frozenlab:'#a4dcea',signal:'#b99ddd',airship:'#a1acb9',engine:'#db7756'}[p.kind];rect(x-r,y-r*.8,r*2,r*1.4,color);rect(x-r*.65,y-r,r*1.3,8,color);rect(x-r*.55,y-r*.35,6,8,'#202338');rect(x+r*.25,y-r*.35,6,8,'#202338');rect(x-5,y+2,10,4,'#563841');if(['boss','abyss','oblivion','engine'].includes(p.kind)){rect(x-20,y-45,40,13,'#ffd163');for(let i=0;i<3;i++)rect(x-20+i*15,y-53,9,13,'#ffd163');}label(p.name,x,y-r-(['boss','abyss','oblivion','engine'].includes(p.kind)?30:17),'#fff0cf',11);}let bw=['boss','abyss','oblivion','engine'].includes(p.kind)?65:38;rect(x-bw/2,y-(p.player?38:['boss','abyss','oblivion','engine'].includes(p.kind)?22:25),bw,4,'#121827');rect(x-bw/2,y-(p.player?38:['boss','abyss','oblivion','engine'].includes(p.kind)?22:25),bw*p.hp/p.maxhp,4,p.player?'#76e4a3':'#ff8580');}ctx.restore();FX?.draw(ctx,(x,y,h=0)=>[x-ox,y-oy-h],t,quality==='low');}requestAnimationFrame(draw);}requestAnimationFrame(draw);api('state').then(enter).catch(()=>{});
+const all=[...players.map(p=>({...p,player:true})),...mobs].sort((a,b)=>a.y-b.y);for(const p of all){let {x,y}=p;if(x<ox-160||x>ox+W+160||y<oy-160||y>oy+H+160)continue;const own=p.name===me.name&&p.player;let r=['boss','abyss','oblivion','engine'].includes(p.kind)?30:p.kind==='guardian'?23:17;if(p.warning){ctx.fillStyle='#ff2a2940';ctx.strokeStyle='#ff6560';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,155,0,Math.PI*2);ctx.fill();ctx.stroke();}ctx.fillStyle='#08181388';ctx.beginPath();ctx.ellipse(x,y+12,r,7,0,0,Math.PI*2);ctx.fill();if(p.player){const strike=FX?.attackPose(p.name,t),pose=window.CrazyWorld3D.poseFrame(strike,t),sprite=window.CrazyWorld3D.sprite(p,strike?.angle||-.18,pose),sw=55,sh=sw*sprite.height/sprite.width;ctx.drawImage(sprite,x-sw/2,y-sh*.91,sw,sh);label(p.name+(p.admin?' ADMIN Lv.∞':' Lv.'+p.level),x,y-42,own?'#96e4ff':'#ffe5a2');}else{const color={slime:'#8ad871',potato:'#e0ab68',chicken:'#f3de8e',boss:'#d25c64',guardian:'#8d84b7',wolf:'#a6b6be',golem:'#b09267',ice:'#93ddf3',fire:'#f78746',dragon:'#9f80d6',astral:'#83c6d9',ruin:'#b7a79a',beast:'#8ebeb0',knight:'#6d739b',shadow:'#534977',titan:'#bdaa85',frost:'#bee9ef',inferno:'#d96362',wyrm:'#9d7bde',abyss:'#782b90',nebula:'#7f9ae4',crystal:'#b998ef',storm:'#75c8dc',sanctum:'#e6c06b',void:'#7160a1',meteor:'#cc8467',eternal:'#b9e8ef',eclipse:'#e96988',celestial:'#9d90ee',oblivion:'#9d4ed9',rustwood:'#67a98a',foundry:'#df773f',archive:'#8f9ad1',rail:'#ac8a65',reactor:'#4de2e9',glass:'#d8c4a2',frozenlab:'#a4dcea',signal:'#b99ddd',airship:'#a1acb9',engine:'#db7756'}[p.kind];rect(x-r,y-r*.8,r*2,r*1.4,color);rect(x-r*.65,y-r,r*1.3,8,color);rect(x-r*.55,y-r*.35,6,8,'#202338');rect(x+r*.25,y-r*.35,6,8,'#202338');rect(x-5,y+2,10,4,'#563841');if(['boss','abyss','oblivion','engine'].includes(p.kind)){rect(x-20,y-45,40,13,'#ffd163');for(let i=0;i<3;i++)rect(x-20+i*15,y-53,9,13,'#ffd163');}label(p.name,x,y-r-(['boss','abyss','oblivion','engine'].includes(p.kind)?30:17),'#fff0cf',11);}let bw=['boss','abyss','oblivion','engine'].includes(p.kind)?65:38;rect(x-bw/2,y-(p.player?38:['boss','abyss','oblivion','engine'].includes(p.kind)?22:25),bw,4,'#121827');rect(x-bw/2,y-(p.player?38:['boss','abyss','oblivion','engine'].includes(p.kind)?22:25),bw*p.hp/p.maxhp,4,p.player?'#76e4a3':'#ff8580');}ctx.restore();FX?.draw(ctx,(x,y,h=0)=>[x-ox,y-oy-h],t,quality==='low');}requestAnimationFrame(draw);}requestAnimationFrame(draw);api('state').then(enter).catch(()=>{});
