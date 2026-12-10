@@ -417,27 +417,40 @@ $('statClear').onclick=()=>{statDraft={};for(const n of Object.values(statInputs
 $('statForm').onsubmit=async e=>{e.preventDefault();if(!state||state.arena?.match||!statSum()||pending.has('statFeedback'))return;const values=Object.fromEntries(Object.entries(statDraft).filter(([k,v])=>v>0));$('statApply').disabled=true;const result=await action('stat_allocate',{values},'statFeedback');if(result){statDraft={};statSignature='';}renderStats();};
 const appearanceOptions={
  body:['체형', [['balanced','균형형'],['slender','날렵형'],['strong','강인형']]],
- skin:['피부색',[['fair','밝은'],['warm','따뜻한'],['tan','구릿빛'],['deep','짙은']]],
- hair:['헤어스타일',[['short','짧은 머리'],['swept','올린 머리'],['long','긴 머리'],['braid','땋은 머리'],['shaved','삭발']]],
- hair_color:['머리색',[['black','흑발'],['brown','갈색'],['blond','금발'],['silver','은발'],['auburn','적갈색']]],
- eyes:['눈동자',[['brown','갈색'],['blue','파랑'],['green','초록'],['gray','회색'],['violet','보라']]],
- cloak:['망토',[['none','없음'],['navy','남색'],['crimson','붉은색'],['forest','숲빛'],['ivory','아이보리'],['obsidian','흑요석']]]
+ skin:['피부색',[['fair','밝은'],['warm','따뜻한'],['tan','구릿빛'],['deep','짙은'],['porcelain','도자기빛'],['olive','올리브빛']]],
+ hair:['헤어스타일',[['short','짧은 머리'],['swept','올린 머리'],['long','긴 머리'],['braid','땋은 머리'],['shaved','삭발'],['bob','단발'],['ponytail','포니테일'],['spiky','뾰족한 머리']]],
+ hair_color:['머리색',[['black','흑발'],['brown','갈색'],['blond','금발'],['silver','은발'],['auburn','적갈색'],['rose','장밋빛'],['midnight','미드나이트'],['white','백발']]],
+ eyes:['눈동자',[['brown','갈색'],['blue','파랑'],['green','초록'],['gray','회색'],['violet','보라'],['amber','호박색'],['ice','얼음빛']]],
+ cloak:['망토',[['none','없음'],['navy','남색'],['crimson','붉은색'],['forest','숲빛'],['ivory','아이보리'],['obsidian','흑요석'],['azure','푸른빛'],['plum','자두빛']]],
+ face:['얼굴형',[['classic','균형'],['soft','부드러운'],['sharp','날렵한']]],
+ outfit:['의상 스타일',[['armored','기사 갑옷'],['robe','마도사 로브'],['scout','정찰자 코트']]],
+ accent:['장식 색상',[['gold','금빛'],['silver','은빛'],['jade','비취'],['ruby','루비'],['azure','청금']]],
+ accessory:['액세서리',[['none','없음'],['earrings','귀걸이'],['circlet','티아라'],['scar','흉터'],['pendant','펜던트']]]
 };
-let appearanceAngle=0,appearanceRenderer=null,appearanceInitialized=false,appearanceRAF=0;
+let appearanceAngle=0,appearanceCloseup=false,appearanceRenderer=null,appearanceInitialized=false,appearanceRAF=0;
 for(const [key,[title,options]] of Object.entries(appearanceOptions)){const field=document.createElement('div'),lab=document.createElement('label'),sel=document.createElement('select');field.className='appearance-field';lab.textContent=title;lab.htmlFor='appearance-'+key;sel.id=lab.htmlFor;for(const [value,name] of options){const opt=document.createElement('option');opt.value=value;opt.textContent=name;sel.append(opt);}field.append(lab,sel);$('appearanceFields').append(field);sel.onchange=queueAppearance;}
 function selectedAppearance(){return Object.fromEntries(Object.keys(appearanceOptions).map(k=>[k,$('appearance-'+k).value]));}
 function setAppearance(v){for(const k of Object.keys(appearanceOptions))$('appearance-'+k).value=v[k]||window.CrazyWorld3D.AVATAR_DEFAULT[k];}
 function queueAppearance(){if(appearanceRAF)return;appearanceRAF=requestAnimationFrame(()=>{appearanceRAF=0;if($('appearancePanel').hidden||!state)return;
  const a=selectedAppearance(),model={...state.me,...state.players.find(x=>x.name===state.me.name),appearance:a};
  if(!appearanceInitialized){appearanceInitialized=true;appearanceRenderer=window.CrazyWorld3D.create($('appearancePreviewGL'),$('appearancePreview'));}
- const drawn=appearanceRenderer?.drawPreview(model,appearanceAngle);$('appearancePreviewGL').hidden=!drawn;
- if(!drawn)window.CrazyWorld3D.paintAvatar($('appearancePreview'),model,appearanceAngle);
+ const drawn=appearanceRenderer?.drawPreview(model,appearanceAngle,appearanceCloseup);$('appearancePreviewGL').hidden=!drawn;
+ if(!drawn)window.CrazyWorld3D.paintAvatar($('appearancePreview'),model,appearanceAngle,0,appearanceCloseup);
 });}
-$('openAppearance').onclick=()=>{if(!state||state.arena?.match)return;setAppearance(state.me.appearance||{});appearanceAngle=0;$('appearanceFeedback').textContent='';openPanel('appearancePanel');queueAppearance();};
+$('openAppearance').onclick=()=>{if(!state||state.arena?.match)return;setAppearance(state.me.appearance||{});appearanceAngle=0;appearanceCloseup=false;$('appearanceZoom').textContent='얼굴 확대';$('appearanceFeedback').textContent='';openPanel('appearancePanel');queueAppearance();};
 $('closeAppearance').onclick=()=>{$('appearancePanel').hidden=true;$('map').focus();};
 $('appearanceReset').onclick=()=>{setAppearance(window.CrazyWorld3D.AVATAR_DEFAULT);queueAppearance();};
 $('appearanceLeft').onclick=()=>{appearanceAngle-=Math.PI/4;queueAppearance();};
 $('appearanceRight').onclick=()=>{appearanceAngle+=Math.PI/4;queueAppearance();};
+$('appearanceZoom').onclick=()=>{appearanceCloseup=!appearanceCloseup;$('appearanceZoom').textContent=appearanceCloseup?'전신 보기':'얼굴 확대';queueAppearance();};
+$('appearanceRandom').onclick=()=>{for(const [key,[,opts]] of Object.entries(appearanceOptions))$('appearance-'+key).value=opts[Math.floor(Math.random()*opts.length)][0];queueAppearance();};
+let previewPointer=null;
+for(const pc of [$('appearancePreview'),$('appearancePreviewGL')]){
+ pc.addEventListener('pointerdown',e=>{if(e.button!==0)return;previewPointer={id:e.pointerId,x:e.clientX};pc.setPointerCapture(e.pointerId);});
+ pc.addEventListener('pointermove',e=>{if(previewPointer?.id!==e.pointerId)return;appearanceAngle+=(e.clientX-previewPointer.x)*.012;previewPointer.x=e.clientX;queueAppearance();});
+ for(const ev of ['pointerup','pointercancel','lostpointercapture'])pc.addEventListener(ev,e=>{if(previewPointer?.id===e.pointerId)previewPointer=null;});
+}
+
 $('appearanceForm').onsubmit=async e=>{e.preventDefault();if(!state||state.arena?.match)return;const b=$('appearanceSave');b.disabled=true;try{await action('appearance_save',{appearance:selectedAppearance()},'appearanceFeedback');}finally{b.disabled=false;}};
 
 // Mobile analog stick uses independent pointer capture: move and attack at once.
@@ -521,7 +534,8 @@ function drawRealmTerrain(world,ox,oy,ctx=canvas.getContext('2d'),W=960,H=600){
 }
 let fallbackEntities=new Map();
 function fallbackPosition(e,t,input,own=false){const k=e.player||own?'p:'+e.name:'m:'+e.id;let p=fallbackEntities.get(k);if(!p||Math.hypot(p.x-e.x,p.y-e.y)>250){p={x:e.x,y:e.y,t,phase:0};fallbackEntities.set(k,p);if(fallbackEntities.size>800)fallbackEntities.delete(fallbackEntities.keys().next().value);}const dt=Math.min(.05,Math.max(0,(t-p.t)/1000)),ox=p.x,oy=p.y;p.t=t;const a=1-Math.exp(-dt*(own?8:12));let dx=(e.x-p.x)*a,dy=(e.y-p.y)*a;if(own){dx+=input.x*210*dt;dy+=input.y*210*dt;[p.x,p.y]=window.CrazyWorld3D.walkPosition(p.x,p.y,dx,dy,state.world.width,state.world.height);}else{p.x+=dx;p.y+=dy;}const d=Math.hypot(p.x-ox,p.y-oy);p.moving=d>.25;p.phase=(p.phase+d/168)%1;if(d>.25)p.angle=Math.atan2(p.x-ox,p.y-oy);return p;}
-function draw(t){if(state&&!document.hidden){resizeGameCanvas();FX?.tick(state.me,(world3d&&!$('world3d').hidden?world3d.isMoving():state.arena?.match?arenaPositions.get(state.me.name)?.moving:fallbackEntities.get('p:'+state.me.name)?.moving)?{x:1,y:0}:{x:0,y:0},t);frameCount++;if(t-fpsAt>1000){fps=Math.round(frameCount*1000/(t-fpsAt));fpsAt=t;frameCount=0;if(state.arena?.match){arenaSlow=fps<43?arenaSlow+1:0;arenaFast=fps>=55?arenaFast+1:0;if(arenaSlow>=1)arenaLow=true;if(arenaFast>=8)arenaLow=false;}else{worldSlow=fps<37?worldSlow+1:0;worldFast=fps>=55?worldFast+1:0;if(worldSlow>=2)worldAutoLow=true;if(worldFast>=10)worldAutoLow=false;world3d?.setQuality(quality==='low'||worldAutoLow?'low':'high');}$('performance').textContent=fps+' FPS · '+latency+' ms'+((state.arena?.match?arenaLow:worldAutoLow)?' · 자동 최적화':'');}
+let studioFrameAt=0;
+function draw(t){if(state&&!document.hidden){if(!$('appearancePanel').hidden&&t-studioFrameAt<100){requestAnimationFrame(draw);return;}studioFrameAt=t;resizeGameCanvas();FX?.tick(state.me,(world3d&&!$('world3d').hidden?world3d.isMoving():state.arena?.match?arenaPositions.get(state.me.name)?.moving:fallbackEntities.get('p:'+state.me.name)?.moving)?{x:1,y:0}:{x:0,y:0},t);frameCount++;if(!$('appearancePanel').hidden){frameCount=0;fpsAt=t;}else if(t-fpsAt>1000){fps=Math.round(frameCount*1000/(t-fpsAt));fpsAt=t;frameCount=0;if(state.arena?.match){arenaSlow=fps<43?arenaSlow+1:0;arenaFast=fps>=55?arenaFast+1:0;if(arenaSlow>=1)arenaLow=true;if(arenaFast>=8)arenaLow=false;}else{worldSlow=fps<37?worldSlow+1:0;worldFast=fps>=55?worldFast+1:0;if(worldSlow>=2)worldAutoLow=true;if(worldFast>=10)worldAutoLow=false;world3d?.setQuality(quality==='low'||worldAutoLow?'low':'high');}$('performance').textContent=fps+' FPS · '+latency+' ms'+((state.arena?.match?arenaLow:worldAutoLow)?' · 자동 최적화':'');}
 if(state.arena?.match){drawArena(t);requestAnimationFrame(draw);return;}
 if(world3d&&world3d.draw(state,movement(),t,cameraOptions())){$('world3d').hidden=false;requestAnimationFrame(draw);return;}
 $('world3d').hidden=true;resizeGameCanvas();const {me,players,mobs,world}=state;const input=movement(),fp=fallbackPosition(me,t,input,true);const ox=Math.max(0,Math.min(world.width-W,fp.x-W/2)),oy=Math.max(0,Math.min(world.height-H,fp.y-H/2));ctx.save();ctx.clearRect(0,0,W,H);ctx.translate(-ox,-oy);drawRealmTerrainCached(world,ox,oy);for(const b of window.CrazyWorld3D.nearbyColliders(ox,oy,W,H)){rect(b[0],b[1],b[2]-b[0],b[3]-b[1],'#283a42');rect(b[0],b[1],b[2]-b[0],Math.min(4,b[3]-b[1]),'#91a5a4');}
