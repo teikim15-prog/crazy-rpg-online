@@ -141,3 +141,9 @@ WebGL 기반 자체 렌더러, 원근 카메라, 조명과 지형, 애니메이�
 ## v0.29 — Unbounded level-scaled stats
 - Each allocated point scales linearly with current level: strength 5L, intelligence 8L, health 25L, defense 4L. All existing allocations grow automatically.
 - Both transcendent jobs have only Concept, which applies every stat effect per point; existing allocations merge without loss. Switching back refunds Concept points. Persistent HP contribution accounting prevents double counting and preserves enhancement HP.
+
+### v0.30: Unified open continent
+- Four map sectors form a seamless 12,800 × 8,000 map: 44 regions, 544 monsters, 46 NPCs. All 40 hunting areas are sorted by recommended combat power, with no travel or combat gates.
+- Existing positions migrate once to global coordinates; progression, classes, inventory, friend and duel records are preserved. Job changes are available anywhere outside duels, with existing unlock requirements.
+- Guild UI and server actions permanently retired. Historical database rows are inactive and not exposed; no player records deleted.
+- All regional waypoints, closest-town return, continuous 3D and 2D terrain and unified proximity-based combat are supported.
