@@ -217,3 +217,66 @@
 #appearanceAnime{border-color:#85c7ef;color:#cbeeff;background:#17364b}
 #appearanceAttack{border-color:#cfa876;color:#ffe4b3;background:#3a2d34}
 .appearance-preview{background:radial-gradient(ellipse at 50% 35%,#3d5072,#11182a 75%)}
+
+/* v0.37 — original illustrated fantasy identity; no runtime image effects. */
+:root{--bg:#e4ece8;--panel:#253e49;--line:#658890;--muted:#c2d6d8;--gold:#eed7a6;--green:#b6eed2}
+body{background:linear-gradient(150deg,#dcece6,#edf2ee 44%,#cedee5);color:#edf5f2}
+header{background:#203947;height:64px;padding-inline:3vw;border-color:#b7c6bc;box-shadow:0 1px 0 #f3dfb050;position:relative;z-index:4}
+.logo{font-family:Georgia,'Malgun Gothic',serif;font-size:24px;font-weight:700;letter-spacing:2px;color:#f9f3e7}.logo span{color:#ecd1a0}.logo small{font:600 9px system-ui,sans-serif;letter-spacing:2.8px;color:#c6dcd4}
+header .status{color:#d7efdb}.status i{box-shadow:none}
+button{border-radius:6px;background:#31535c;border-color:#62848a;color:#f4f6ee;font-weight:650;transition:background-color .12s,border-color .12s}
+button:hover{filter:none;background:#426c72;border-color:#d7d6a5}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #e4b76d;outline-offset:2px}
+#auth{max-width:none;width:100%;min-height:calc(100dvh - 64px);grid-template-columns:minmax(280px,420px);grid-auto-rows:max-content;align-content:center;justify-content:start;gap:16px;padding:35px clamp(26px,7vw,120px) 40px;position:relative;background:linear-gradient(90deg,#142c36ed 0%,#193a45cb 23%,#193a4588 38%,#193a4514 55%,transparent 80%),url('/chronicle-cover.webp') center right / cover no-repeat}
+#auth .hero{background:none;padding:0;color:#fff8e9;max-width:420px}
+#auth .hero h1{font-family:Georgia,'Malgun Gothic',serif;font-size:clamp(35px,4vw,57px);font-weight:600;line-height:1.16;letter-spacing:-2px;margin:0 0 9px;text-shadow:0 2px 14px #152c3b80}
+#auth .hero em{color:#ffe5ae}#auth .hero p{font-size:14px;color:#e6efea;line-height:1.65;margin:0 0 10px}
+#sharePublic{background:#223d47a0;color:#f5e4bb;font-size:12px;padding:7px 12px;border-color:#d5ce9d80}
+#sharePublicFeedback:empty{display:none}
+#auth .loginbox{max-width:400px;width:100%;border:1px solid #c6c4a680;border-radius:13px;padding:21px 24px 19px;background:#18333dec;box-shadow:0 15px 30px #091c2a44}
+#auth .loginbox h2{font-size:21px;margin:0 0 13px;color:#fcf2de;font-weight:700}
+#auth label{font-size:12px;margin:10px 0;color:#d7e6df}
+#auth input{margin-top:5px;background:#182d38;border:1px solid #54747c;padding:11px}
+#auth .tabs{gap:7px;margin-bottom:12px}#auth .tabs button{border-radius:5px;font-size:13px;padding:9px;background:#28434c;color:#d7e3df}
+#auth .tabs .selected{background:#f1dfb5;color:#293f43;border-color:#f1dfb5}
+#auth .primary{background:#eddaa8;color:#233b42;border:1px solid #ffefc9;padding:12px;margin-top:6px}
+#authError{margin:7px 0;min-height:0}#authError:empty{display:none}
+#auth .google-signin{margin-bottom:10px}#auth .auth-separator{margin:11px 0}
+#auth #googleLogin{font-size:13px;padding:9px}#auth .google-status{margin:6px 0;font-size:11px}#auth .loginbox small{font-size:10px;line-height:1.4;color:#bed0ce}
+body>footer{background:#203947;color:#d0dfd8;border-color:#6b8b8c;padding:12px}
+#game{max-width:1720px;padding:20px 2.5vw 34px}
+.gamehead{background:#f2f3e9;border:1px solid #a7bdb7;border-radius:10px;padding:14px 18px;margin-bottom:14px;color:#244750}
+.gamehead .eyebrow{color:#527b79;letter-spacing:2px}.gamehead h2{font-family:Georgia,'Malgun Gothic',serif;color:#294c54;font-weight:650}.gamehead .stats{color:#365b60;font-size:13px}
+.layout{grid-template-columns:minmax(0,1fr) minmax(245px,290px);gap:15px}
+.world{border:1px solid #aab9a5;border-radius:9px;background:#91b7ae;box-shadow:0 8px 22px #334e4b24}
+.world .zone,.world .notice,.performance,.world-mini{background:#173a46e6;backdrop-filter:none;border-color:#c5c9a080;color:#f7f1d9}
+.performance button{background:#365f67;border:1px solid #77958e}.world .notice{border-radius:5px}
+#game .panel,.guide-dialog{background:linear-gradient(150deg,#284754,#1e3645);border-color:#77918e;border-radius:9px;box-shadow:0 5px 14px #21474a18}
+#game .panel h3{font-size:15px;color:#fae7bb;font-weight:700;letter-spacing:.2px}
+#game .panelhead{border-bottom:1px solid #6e8b8a80;padding-bottom:9px;margin-bottom:10px}
+#game .storypanel{background:linear-gradient(145deg,#355659,#253d48);border-color:#a4b59d}
+#storyTitle{color:#ffe4b5}
+#game .townnav{padding:10px;border:1px solid #a8bab4;background:#f4f4e9;border-radius:8px;gap:6px}
+#game .townnav button{font-size:12px;padding:9px 11px;border-color:#b5c6bc;color:#31585e;background:#e7ede4}
+#game .townnav button:hover{background:#cee3d8;border-color:#77978b}
+#game .controls,#game .skill-bar{gap:6px}#game .controls button,#game .skill-bar button{background:#325662;border-color:#71908b;color:#f9f3e3}
+#game .controls #attack{background:#52786f;border-color:#8ca89a}#game .controls #magic{background:#596491;border-color:#8290b8}
+#game .sound-controls{background:#315461;border-color:#93aaa0}
+#game .hint{color:#385b64}
+#game .bar{height:8px;background:#172c35}.bar i{background:#ee9a9a}.xp i{background:#82d9de}
+#game .appearance-preview{border-color:#9dbea9;background:radial-gradient(ellipse at center,#c8e2ce,#709a9b)}
+#game .appearance-turn{background:#244654;border-color:#809c91;color:#e3e7d7}
+#appearanceFields select{background:#193842;border-color:#6b9291;color:#f6f4df}
+#appearanceSave,#statApply{background:#e7d4a1;color:#233e46}
+#game .rank-row,#game .npc-card,#game .job-card,#game .skill-card,#game .gear-card,#game .social-row{background:#294752;border-color:#658582}
+#game input,#game textarea,#game select{border-color:#658582}
+#game .stat-overview>div,#game .stat-current span{background:#294853;border-color:#658582}
+@media(max-width:780px){
+  header{height:62px;padding:0 10px;gap:6px}.logo{font-size:18px;letter-spacing:1px}.logo small{font-size:7px;letter-spacing:1.2px}
+  #auth{min-height:0;grid-template-columns:1fr;justify-content:stretch;gap:16px;padding:0 18px 26px;background:linear-gradient(0deg,#183740 0%,#183740 55%,#18374000 82%),url('/chronicle-cover.webp') top right / auto 420px no-repeat,#183740}
+  #auth .hero{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;min-height:270px;text-shadow:0 1px 5px #132f3b;position:relative}
+  #auth .hero h1{font-size:38px;letter-spacing:-1px}#auth .hero p{font-size:12px;margin-bottom:8px}#auth .loginbox{margin:0 auto;max-width:460px;padding:18px 20px}
+  #game{padding:10px 7px 18px}.layout{grid-template-columns:1fr;gap:9px}.gamehead{padding:10px}.gamehead h2{font-size:23px}
+  #game .townnav{gap:5px;padding:6px}#game .townnav button{padding:7px 9px;font-size:11px}
+  #game .panel{margin-bottom:6px}
+}

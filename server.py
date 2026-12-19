@@ -66,6 +66,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v034','log','v0.34 · 판타지 그래픽 & 캐릭터 스튜디오','부드러운 표면 조명, 하늘의 그라데이션과 원거리 안개, 섬세한 얼굴·의상·장신구를 추가했습니다. 체형, 얼굴형, 피부, 헤어, 머리색, 눈동자, 망토, 의상 스타일, 장식 색, 액세서리 10종 외형 항목과 무작위 외형, 얼굴 확대 및 드래그 회전을 지원합니다. GPU 모델 캐싱과 원거리 디테일 감소로 반복 연산과 전송을 줄였습니다. 지형 충돌 및 전투 판정, 기존 장비와 스탯, 저장된 외형을 유지합니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v035','log','v0.35 · 애니 액션 & 날렵한 캐릭터','셀 셰이딩, 선명한 눈매와 각진 턱선, 뾰족한 머리카락, 날렵함 3단계, 비대칭/울프컷 헤어, 애니메이션 미리보기를 추가했습니다. 전신 자세와 템포가 개선된 무기 공격, 전방 검기 리본 및 타격 스파크가 필드와 결투에서 적용됩니다. 기존 능력치·이동 속도·공격 사거리·충돌 및 계정은 그대로 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v036','log','v0.36 · 자연스러운 애니 캐릭터','날렵함의 강도를 완화하고 기본 외형을 균형 잡힌 애니 스타일로 조정했습니다. 눈매·턱선·체형과 셀 셰이딩을 부드럽게 다듬었습니다. 기존 외형 선택, 전투 모션, 검기 효과, 스탯 및 전투 판정은 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v037','log','v0.37 · 별빛의 대륙: 비주얼 리뉴얼','오리지널 애니메이션풍 시작 화면과 새로운 게임 UI, 캐릭터 얼굴·헤어·의상 및 장비 표현을 도입했습니다. 밝은 하늘, 초목, 꽃, 건축물과 일부 몬스터를 새 색채와 형태로 리뉴얼했습니다. 기존 캐릭터 외형 선택과 계정/성장/장비/전직/PvP 데이터, 공격 판정 및 지형 충돌은 유지됩니다. 원거리 모델에는 저해상도 메시와 캐시를 사용합니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -1355,7 +1356,7 @@ def combat_snapshot(p, compact=False, field=False):
 class Handler(BaseHTTPRequestHandler):
     def send(self,status,data,ctype='application/json; charset=utf-8',cookie=None):
         if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode()
-        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','public, max-age=86400' if ctype=='audio/mpeg' else 'no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','public, max-age=86400' if ctype in ('audio/mpeg','image/webp') else 'no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
         if cookie:self.send_header('Set-Cookie',cookie)
         self.end_headers();self.wfile.write(data)
     def errorj(self,code,msg): self.send(code,{'error':msg})
@@ -1451,7 +1452,7 @@ class Handler(BaseHTTPRequestHandler):
                 if p:self.send(200,snapshot(p))
                 else:self.errorj(401,'로그인해 주세요.')
             return
-        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/collision.json':('collision.json','application/json; charset=utf-8'),'/world3d.js':('world3d.js','text/javascript; charset=utf-8'),'/effects.js':('effects.js','text/javascript; charset=utf-8'),'/music/divine-judgment.mp3':('divine-judgment.mp3','audio/mpeg'),'/music/end-of-existence.mp3':('end-of-existence.mp3','audio/mpeg')}
+        files={'/chronicle-cover.webp':('chronicle-cover.webp','image/webp'),'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/collision.json':('collision.json','application/json; charset=utf-8'),'/world3d.js':('world3d.js','text/javascript; charset=utf-8'),'/effects.js':('effects.js','text/javascript; charset=utf-8'),'/music/divine-judgment.mp3':('divine-judgment.mp3','audio/mpeg'),'/music/end-of-existence.mp3':('end-of-existence.mp3','audio/mpeg')}
         if path in files:
             name,typ=files[path];self.send(200,(ROOT/'static'/name).read_bytes(),typ)
         else:self.errorj(404,'페이지 없음')
