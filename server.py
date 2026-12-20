@@ -69,6 +69,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v037','log','v0.37 · 별빛의 대륙: 비주얼 리뉴얼','오리지널 애니메이션풍 시작 화면과 새로운 게임 UI, 캐릭터 얼굴·헤어·의상 및 장비 표현을 도입했습니다. 밝은 하늘, 초목, 꽃, 건축물과 일부 몬스터를 새 색채와 형태로 리뉴얼했습니다. 기존 캐릭터 외형 선택과 계정/성장/장비/전직/PvP 데이터, 공격 판정 및 지형 충돌은 유지됩니다. 원거리 모델에는 저해상도 메시와 캐시를 사용합니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v038','log','v0.38 · 가까워진 모험, 빛나는 전투','실제 플레이 화면을 중심으로 가까운 추적 3인칭 카메라, 지형의 시각적 높낮이와 색상 경계 혼합, 자연스러운 바닥 소재와 보스 외형, 필살기 발광/리본/입자 및 충격 효과를 개선했습니다. 모바일 전체 모험 화면과 메뉴 전환, 주변 레이더 미니맵을 추가했습니다. 1인칭, 기존 데이터·전투 판정·지형 충돌·성장 규칙을 유지합니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v039','log','v0.39 · 모험의 첫걸음 & 정밀 전투','첫 로그인 대화형 튜토리얼: 훈련교관 루크, 보급관 세라, 길잡이 아린과 대화하세요. 원형·회전 지형 충돌과 전방 무기 판정, 지형에 막히는 기본 공격, 몬스터 공격 예고 및 회피를 적용했습니다. 이동 보정 및 그래픽 렌더링 부하를 개선했습니다. 기존 계정과 성장 데이터는 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v040','log','v0.40 · 길과 검기의 정밀 조정','나무 잎과 낮은 장식의 불필요한 충돌을 제거하고, 바위의 실제 메시 및 수정의 다각형 모서리에 맞춰 좁은 길 이동을 개선했습니다. 필드 근접 공격 범위와 적 몸체 접촉 판정을 조정하고 실제 검기 범위도 반영했습니다. 몬스터 공격 범위, PvP, 계정과 성장 데이터는 유지됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -685,14 +686,35 @@ def region_at(p):
 # Geometry-derived static colliders, bucketed for O(local obstacles) queries.
 COLLISION_BOXES=json.loads((ROOT/'static'/'collision.json').read_text())
 COLLISION_GRID=defaultdict(list)
+def collision_polygon(b):
+    k=b[4] if len(b)>4 else 0
+    if k==3:
+        cx,cy,rx,ry,n=b[5:]
+        return [(cx+rx*math.cos(i*math.tau/n),cy+ry*math.sin(i*math.tau/n)) for i in range(n)]
+    if k==4:return list(zip(b[5::2],b[6::2]))
+    return None
+COLLISION_POLYGONS={}
 for box in COLLISION_BOXES:
     x1,y1,x2,y2=box[:4]
+    poly=collision_polygon(box)
+    if poly is not None:COLLISION_POLYGONS[id(box)]=poly
     for gx in range((x1-10)//100,(x2+10)//100+1):
         for gy in range((y1-10)//100,(y2+10)//100+1):COLLISION_GRID[gx,gy].append(box)
-PLAYER_RADIUS=6
-def shape_blocked(x,y,b,r=PLAYER_RADIUS):
+WALK_RADIUS=3.5
+PLAYER_RADIUS=6 # Combat body stays independent of walking clearance.
+def polygon_blocked(x,y,points,r):
+    inside=True;r2=r*r
+    for i,(bx,by) in enumerate(points):
+        ax,ay=points[i-1];dx=bx-ax;dy=by-ay;px=x-ax;py=y-ay
+        if dx*py-dy*px<0:inside=False
+        t=clamp((px*dx+py*dy)/max(1e-9,dx*dx+dy*dy),0,1)
+        if (px-dx*t)**2+(py-dy*t)**2<r2:return True
+    return inside
+def shape_blocked(x,y,b,r=WALK_RADIUS):
     x1,y1,x2,y2=b[:4]
     if not (x1-r<x<x2+r and y1-r<y<y2+r):return False
+    if len(b)>4 and b[4] in (3,4):
+        return polygon_blocked(x,y,COLLISION_POLYGONS.get(id(b)) or collision_polygon(b),r)
     if len(b)>4 and b[4]==1:
         return ((x-(x1+x2)/2)/((x2-x1)/2+r))**2+((y-(y1+y2)/2)/((y2-y1)/2+r))**2<1
     if len(b)>4 and b[4]==2:
@@ -702,11 +724,11 @@ def shape_blocked(x,y,b,r=PLAYER_RADIUS):
     else:
         dx=max(x1-x,0,x-x2);dy=max(y1-y,0,y-y2)
     return dx*dx+dy*dy<r*r or dx==dy==0
-def blocked(x,y,r=PLAYER_RADIUS):
+def blocked(x,y,r=WALK_RADIUS):
     return any(shape_blocked(x,y,b,r) for b in COLLISION_GRID.get((math.floor(x/100),math.floor(y/100)),()))
 def clear_path(a,b):
-    dx=b['x']-a['x'];dy=b['y']-a['y'];n=max(1,math.ceil(math.hypot(dx,dy)/4))
-    return not any(blocked(a['x']+dx*i/n,a['y']+dy*i/n,1) for i in range(1,n))
+    dx=b['x']-a['x'];dy=b['y']-a['y'];n=max(1,math.ceil(math.hypot(dx,dy)/2.5))
+    return not any(blocked(a['x']+dx*i/n,a['y']+dy*i/n,1) for i in range(1,n+1))
 def safe_position(x,y):
     x,y=clamp(x,25,W-25),clamp(y,25,H-25)
     if not blocked(x,y):return x,y
@@ -717,11 +739,16 @@ def safe_position(x,y):
     return x,y
 def walk_position(x,y,dx,dy):
     if blocked(x,y):x,y=safe_position(x,y)
-    steps=max(1,math.ceil(max(abs(dx),abs(dy))/4))
+    steps=max(1,math.ceil(max(abs(dx),abs(dy))/2.5))
     for _ in range(steps):
         xx=clamp(x+dx/steps,25,W-25);yy=clamp(y+dy/steps,25,H-25)
-        if not blocked(xx,y):x=xx
-        if not blocked(x,yy):y=yy
+        if not blocked(xx,yy):x,y=xx,yy
+        elif abs(dx)>=abs(dy):
+            if not blocked(xx,y):x=xx
+            if not blocked(x,yy):y=yy
+        else:
+            if not blocked(x,yy):y=yy
+            if not blocked(xx,y):x=xx
     return x,y
 def weapon_kind(family,job):
     f=base_job(family or job)
@@ -732,27 +759,49 @@ def weapon_kind(family,job):
     if f=='dragonknight':return 'spear'
     if f in ('warrior','chaos','admin','paladin','shadowlord'):return 'greatsword'
     return 'sword'
-MELEE={'sword':(36,38),'greatsword':(48,45),'dagger':(27,30),'spear':(55,22)}
+MELEE={'sword':(44,47),'greatsword':(56,54),'dagger':(33,38),'spear':(64,29)}
 def basic_reach(family,job,old):
     return MELEE.get(weapon_kind(family,job),(old,180))[0]
-def basic_hit(f,g,family,job,aim,old,radius=0):
+def basic_contact(f,g,family,job,aim,old,radius=0):
+    # Find the closest point of the actual attack sector/shot corridor to the target's body.
+    # Extend collision only by the target's physical radius, never a full circle around the player.
     kind=weapon_kind(family,job);dx=g['x']-f['x'];dy=g['y']-f['y'];d=math.hypot(dx,dy)
-    reach,angle=MELEE.get(kind,(old,180))
-    forward=dx*math.sin(aim)-dy*math.cos(aim)
-    if d>reach+radius or forward < -radius*.25:return False
-    if kind not in MELEE:return abs(dx*math.cos(aim)+dy*math.sin(aim))<=9+radius
-    return d<=radius*.65 or forward/max(d,.001)>=math.cos(math.radians(angle))
+    reach,half=MELEE.get(kind,(old,180));forward=dx*math.sin(aim)-dy*math.cos(aim)
+    if d>reach+radius or forward < -1e-6:return None
+    if d<1e-6:return dict(x=f['x'],y=f['y'])
+    if kind not in MELEE:
+        lateral=dx*math.cos(aim)+dy*math.sin(aim)
+        if abs(lateral)>13+radius:return None
+        ux,uy=math.sin(aim),-math.cos(aim)
+        # The projectile corridor includes its visible thickness.
+        tolerance=radius+13;along=forward
+    else:
+        theta=math.atan2(dx,-dy);delta=math.remainder(theta-aim,math.tau);limit=math.radians(half)
+        a=aim+clamp(delta,-limit,limit);ux,uy=math.sin(a),-math.cos(a)
+        along=dx*ux+dy*uy;tolerance=radius
+    perpendicular2=max(0,d*d-along*along)
+    if perpendicular2>tolerance*tolerance:return None
+    contact=max(0,along-math.sqrt(max(0,tolerance*tolerance-perpendicular2)))
+    if contact>reach:return None
+    return dict(x=f['x']+ux*contact,y=f['y']+uy*contact)
+def basic_hit(f,g,family,job,aim,old,radius=0):
+    return basic_contact(f,g,family,job,aim,old,radius) is not None
+def field_basic_hit(p,m,family,job,aim,old):
+    contact=basic_contact(p,m,family,job,aim,old,mob_radius(m))
+    return contact is not None and clear_path(p,contact)
 def arena_basic_hit(f,g,family,job,aim,old,radius=0):
     kind=weapon_kind(family,job);dx=g['x']-f['x'];dy=g['y']-f['y'];d=math.hypot(dx,dy)
     reach,angle={'sword':(49,55),'greatsword':(63,65),'dagger':(36,42),'spear':(75,24)}.get(kind,(old,180))
     return d<=reach+radius and (kind not in MELEE or d<=8 or (dx*math.sin(aim)-dy*math.cos(aim))/d>=math.cos(math.radians(angle)))
 def mob_radius(m):
     k=m['kind']
-    if k in BOSS_KINDS:return 24
-    if k in ('dragon','wyrm','celestial','airship','golem','titan','meteor','reactor','glass'):return 19
-    if k in ('slime','astral','nebula','chicken','potato'):return 12
-    return 15
-def mob_attack_reach(m):return mob_radius(m)+18
+    if k in BOSS_KINDS:return 28
+    if k in ('dragon','wyrm','celestial','airship','golem','titan','meteor','reactor','glass'):return 22
+    if k in ('slime','astral','nebula','chicken','potato'):return 14
+    return 18
+def mob_attack_reach(m):
+    # Don't make monster attacks stronger when expanding the player's target-body hitbox.
+    k=m['kind'];return (24 if k in BOSS_KINDS else 19 if k in ('dragon','wyrm','celestial','airship','golem','titan','meteor','reactor','glass') else 12 if k in ('slime','astral','nebula','chicken','potato') else 15)+18
 def mob_attack_hits(m,p,a):
     dx=p['x']-m['x'];dy=p['y']-m['y'];d=math.hypot(dx,dy)
     return d<=a['reach']+PLAYER_RADIUS and (d<=PLAYER_RADIUS or (dx*math.sin(a['aim'])-dy*math.cos(a['aim']))/d>=math.cos(math.radians(a['half']))) and clear_path(m,p)
@@ -834,11 +883,11 @@ def fight(p,magic=False,sid=None):
                 if a['hp']>before:effect('heal',a,actor=a['name'],amount=a['hp']-before)
     aim=p.get('aim',0.);family=item_info(p['equipped']['weapon'])['family']
     if not magic and not spec:reach=basic_reach(family,p['job'],reach)
-    targets=[m for m in MOBS.values() if m['hp']>0 and (distance(p,m)<reach+(20 if m['kind'] in BOSS_KINDS else 0) if magic or spec else basic_hit(p,m,family,p['job'],aim,job[4],mob_radius(m)) and clear_path(p,m))]
+    targets=[m for m in MOBS.values() if m['hp']>0 and (distance(p,m)<reach+(20 if m['kind'] in BOSS_KINDS else 0) if magic or spec else field_basic_hit(p,m,family,p['job'],aim,job[4]))]
     if not magic and not spec:targets=sorted(targets,key=lambda m:distance(p,m))[:2 if weapon_kind(family,p['job'])=='greatsword' else 1]
     target=min(targets,key=lambda m:distance(p,m)) if targets else None
     aim=p.get('aim',0.);family=item_info(p['equipped']['weapon'])['family']
-    effect('skill' if magic else 'attack',p,actor=p['name'],job=p['job'],radius=reach,label=spec['name'] if spec else JOB_SKILLS.get(p['job'],'필살기') if magic else '',hits=spec['hits'] if spec else 1,ranker=sid=='authority_null',arrow=bool(spec and spec['arrow']),tx=target['x'] if target else p['x']+math.sin(aim)*reach,ty=target['y'] if target else p['y']-math.cos(aim)*reach,weapon_family=family)
+    effect('skill' if magic else 'attack',p,actor=p['name'],job=p['job'],radius=reach,label=spec['name'] if spec else JOB_SKILLS.get(p['job'],'필살기') if magic else '',hits=spec['hits'] if spec else 1,ranker=sid=='authority_null',arrow=bool(spec and spec['arrow']),tx=target['x'] if target else p['x']+math.sin(aim)*reach,ty=target['y'] if target else p['y']-math.cos(aim)*reach,weapon_family=family,aim=aim,field=not magic and not spec)
     for m in targets:
         m['hitters'].add(p['name'])
         for _ in range(spec['hits'] if spec else 1):

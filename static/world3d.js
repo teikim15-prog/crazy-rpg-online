@@ -5,17 +5,35 @@ window.CrazyWorld3D = (() => {
   const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const norm=a=>mul(a,1/(Math.hypot(...a)||1));
   const collisionGrid=new Map();let collisionReady=false;
-  if(typeof fetch==='function')fetch('/collision.json?v=039').then(r=>{if(!r.ok)throw Error('colliders');return r.json();}).then(boxes=>{
+  if(typeof fetch==='function')fetch('/collision.json?v=040').then(r=>{if(!r.ok)throw Error('colliders');return r.json();}).then(boxes=>{
     for(const b of boxes)for(let x=Math.floor((b[0]-10)/100);x<=Math.floor((b[2]+10)/100);x++)for(let y=Math.floor((b[1]-10)/100);y<=Math.floor((b[3]+10)/100);y++){const k=x+':'+y;if(!collisionGrid.has(k))collisionGrid.set(k,[]);collisionGrid.get(k).push(b);}
     collisionReady=true;
   }).catch(()=>{});
-  function shapeBlocked(x,y,b,r=6){const [x1,y1,x2,y2,k]=b;if(!(x1-r<x&&x<x2+r&&y1-r<y&&y<y2+r))return false;if(k===1)return ((x-(x1+x2)/2)/((x2-x1)/2+r))**2+((y-(y1+y2)/2)/((y2-y1)/2+r))**2<1;let dx,dy;if(k===2){const [cx,cy,hw,hd,a]=b.slice(5),xx=x-cx,yy=y-cy;dx=Math.max(0,Math.abs(xx*Math.cos(a)-yy*Math.sin(a))-hw);dy=Math.max(0,Math.abs(xx*Math.sin(a)+yy*Math.cos(a))-hd);}else{dx=Math.max(x1-x,0,x-x2);dy=Math.max(y1-y,0,y-y2);}return dx*dx+dy*dy<r*r||(dx===0&&dy===0);}
-  function blocked(x,y,r=6){return (collisionGrid.get(Math.floor(x/100)+':'+Math.floor(y/100))||[]).some(b=>shapeBlocked(x,y,b,r));}
+  const WALK_RADIUS=3.5;
+  function collisionPolygon(b){
+    if(b.poly)return b.poly;
+    if(b[4]===3){const [cx,cy,rx,ry,n]=b.slice(5);return b.poly=Array.from({length:n},(_,i)=>[cx+rx*Math.cos(i*TAU/n),cy+ry*Math.sin(i*TAU/n)]);}
+    if(b[4]===4){const p=[];for(let i=5;i<b.length;i+=2)p.push([b[i],b[i+1]]);return b.poly=p;}
+    return null;
+  }
+  function polygonBlocked(x,y,points,r){
+    let inside=true;const r2=r*r;
+    for(let i=0,j=points.length-1;i<points.length;j=i++){
+      const [ax,ay]=points[j],[bx,by]=points[i],dx=bx-ax,dy=by-ay,px=x-ax,py=y-ay;
+      if(dx*py-dy*px<0)inside=false;
+      const t=clamp((px*dx+py*dy)/Math.max(1e-9,dx*dx+dy*dy),0,1),ex=px-dx*t,ey=py-dy*t;
+      if(ex*ex+ey*ey<r2)return true;
+    }return inside;
+  }
+  function shapeBlocked(x,y,b,r=WALK_RADIUS){const [x1,y1,x2,y2,k]=b;if(!(x1-r<x&&x<x2+r&&y1-r<y&&y<y2+r))return false;if(k===3||k===4)return polygonBlocked(x,y,collisionPolygon(b),r);
+    if(k===1)return ((x-(x1+x2)/2)/((x2-x1)/2+r))**2+((y-(y1+y2)/2)/((y2-y1)/2+r))**2<1;
+    let dx,dy;if(k===2){const [cx,cy,hw,hd,a]=b.slice(5),xx=x-cx,yy=y-cy;dx=Math.max(0,Math.abs(xx*Math.cos(a)-yy*Math.sin(a))-hw);dy=Math.max(0,Math.abs(xx*Math.sin(a)+yy*Math.cos(a))-hd);}else{dx=Math.max(x1-x,0,x-x2);dy=Math.max(y1-y,0,y-y2);}return dx*dx+dy*dy<r*r||(dx===0&&dy===0);}
+  function blocked(x,y,r=WALK_RADIUS){return (collisionGrid.get(Math.floor(x/100)+':'+Math.floor(y/100))||[]).some(b=>shapeBlocked(x,y,b,r));}
   function walkPosition(x,y,dx,dy,w=12800,h=8000){
     if(!collisionReady)return [x,y];
     if(blocked(x,y)){const ox=x,oy=y;outer:for(let r=12;r<=300;r+=12)for(let i=0;i<16;i++){const a=i*TAU/16,xx=clamp(ox+Math.cos(a)*r,25,w-25),yy=clamp(oy+Math.sin(a)*r,25,h-25);if(!blocked(xx,yy)){x=xx;y=yy;break outer;}}}
-    const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/4));
-    for(let i=0;i<steps;i++){const xx=clamp(x+dx/steps,25,w-25),yy=clamp(y+dy/steps,25,h-25);if(!blocked(xx,y))x=xx;if(!blocked(x,yy))y=yy;}return [x,y];
+    const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/2.5));
+    for(let i=0;i<steps;i++){const xx=clamp(x+dx/steps,25,w-25),yy=clamp(y+dy/steps,25,h-25);if(!blocked(xx,yy)){x=xx;y=yy;}else if(Math.abs(dx)>=Math.abs(dy)){if(!blocked(xx,y))x=xx;if(!blocked(x,yy))y=yy;}else{if(!blocked(x,yy))y=yy;if(!blocked(xx,y))x=xx;}}return [x,y];
   }
   function nearbyColliders(x,y,w,h){const result=new Set();for(let a=Math.floor(x/100);a<=Math.floor((x+w)/100);a++)for(let b=Math.floor(y/100);b<=Math.floor((y+h)/100);b++)for(const r of collisionGrid.get(a+':'+b)||[])result.add(r);return result;}
   const WALK_FRAMES=12, WALK_MS=800;
@@ -75,6 +93,7 @@ window.CrazyWorld3D = (() => {
         m.a[j]=xx+(X-xx)*edge;m.a[j+2]=zz+(Z-zz)*edge;
         m.a[j+1]=Math.max(-.08,Y*(.81+.13*Math.sin(ang*2+phase)+.08*Math.cos(ang*5))+ry*.09*Math.cos(ang*4+phase));
         const stone=.94+.07*Math.sin(X*2+Z*3+Y*2)+.075*stratum;for(let k=6;k<9;k++)m.a[j+k]*=stone;}
+      if(m.collisionCapture)m.collisionCapture(start);
     };
     const pillar=(xx,zz,hh,co=c)=>{m.box(xx,0,zz,1.5,.25,1.5,mul(co,.83));m.cyl(xx,.25,zz,.55,.46,hh,co,6);m.box(xx,hh+.25,zz,1.32,.24,1.32,co);};
     const rune=(xx,zz,rr)=>m.ring(xx,.09,zz,rr,.12,a,18);
@@ -84,14 +103,14 @@ window.CrazyWorld3D = (() => {
       case 'rail': m.box(x-1,.05,z,.15,.1,4.7,c);m.box(x+1,.05,z,.15,.1,4.7,c);for(let k=0;k<5;k++)m.box(x,.02,z-2+k,2.6,.08,.23,l);if(i%2===0)m.box(x,0,z,1.6,h*.65,2.3,c,.25);break;
       case 'reactor': m.cyl(x,0,z,1.25,1.25,.45,c,10);m.cyl(x,.45,z,.78,.78,h*.6,l,10);for(let k=0;k<3;k++)m.ring(x,.7+k*h*.2,z,1.05,.13,a,20);m.cyl(x,.45+h*.6,z,1.1,.65,.5,c,10);break;
       case 'signal': m.cyl(x,0,z,.35,.25,h,c,7);for(let k=0;k<3;k++){m.ring(x,h*.55+k*.5,z,1.25-k*.2,.09,a,16);}m.ell(x,h,z,.34,.34,.34,a,6,3);break;
-      case 'starwood': m.cyl(x,0,z,.36,.17,h*.8,c,7);m.ell(x,h*.8,z,1.65,h*.44,1.5,l,7,4);for(let k=0;k<3;k++)m.ell(x+Math.cos(k*2.1)*1.25,h*.8+k*.3,z+Math.sin(k*2.1)*1.25,.21,.21,.21,a,5,3);break;
+      case 'starwood': m.cyl(x,0,z,.36,.17,h*.8,c,7);m.decorative=true;m.ell(x,h*.8,z,1.65,h*.44,1.5,l,7,4);for(let k=0;k<3;k++)m.ell(x+Math.cos(k*2.1)*1.25,h*.8+k*.3,z+Math.sin(k*2.1)*1.25,.21,.21,.21,a,5,3);delete m.decorative;break;
       case 'ruins': if(i%2){pillar(x,z,h*.65);m.box(x+1.2,0,z+1,1.4,.5,2.2,c,.6);}else{m.box(x,0,z,3.5,1.5,1.0,c,.2);m.box(x-1.15,1.5,z,1.1,1.1,1,c,.2);m.box(x+1.15,1.5,z,1.1,.6,1,c,.2);}break;
       case 'meadow': for(let k=0;k<6;k++){let dx=Math.cos(k*1.7)*1.2,dz=Math.sin(k*1.7)*1.2;m.cyl(x+dx,0,z+dz,.11,0,.7+h*.13,k%3?a:c,4);}if(i%4===0)rock(x,z,1.55,.45,1.4,l);break;
       case 'fortress': m.box(x,0,z,2.5,h*.75,2.5,c);for(let dx of [-.9,.9])for(let dz of [-.9,.9])m.box(x+dx,h*.75,z+dz,.55,.75,.55,l);m.box(x,.8,z+1.27,.6,1.8,.07,a);break;
       case 'ravine': rock(x,z,r*1.45,h*.7,r*.65,c);rock(x+.8,z+.4,r*.6,h*.43,r*.8,mul(c,.75));break;
       case 'dunes': {
         rock(x,z,r*2.45,.65+h*.16,r*1.65,mix(c,l,.56));
-        if(i%3===0){const j=m.a.length;m.collisionRatioZ=.60;m.cyl(x,0,z,1.53,0,h+1,c,4);delete m.collisionRatioZ;m.cyl(x,h+.7,z,.24,0,.35,a,4);m.a.length=j;
+        if(i%3===0){const j=m.a.length;m.decorative=true;m.cyl(x,0,z,1.53,0,h+1,c,4);m.cyl(x,h+.7,z,.24,0,.35,a,4);delete m.decorative;m.a.length=j;
           const height=h+1,shape=[[0,1.53,.92],[height*.13,1.39,.87],[height*.37,1.20,.72],[height*.45,1.12,.68],[height*.64,.81,.62],[height*.72,.88,.54],[height*.89,.56,.42],[height*.96,.37,.24],[height,.06,.06]];
           loft(m,x,z,shape,mix(c,l,.26),7);
           for(let k=0;k<4;k++){const yy=height*(.15+k*.17),rr=1.48*(1-yy/height);for(let v=0;v<7;v++){const p=(aa,R,Y)=>[x+Math.cos(aa)*R,Y,z+Math.sin(aa)*R*.60];let q=v*TAU/7,t=(v+1)*TAU/7;m.quad(p(q,rr,yy),p(t,rr,yy),p(t,rr*.96,yy+.055),p(q,rr*.96,yy+.055),mul(c,.77));}}
@@ -100,7 +119,7 @@ window.CrazyWorld3D = (() => {
       case 'lava': m.disc(x,.04,z,2.7,1.9,a,10);m.disc(x,.052,z,1.6,1.2,color('#ffd15f'),9);m.cyl(x,0,z,1.6,.73,h*.8,c,7);m.cyl(x,h*.8,z,.73,.46,.12,a,7);break;
       case 'dragon': rock(x,z,r*1.6,h*.42,r*1.1,c);for(let k=0;k<3;k++)m.cyl(x+(k-1)*1.1,.6,z+.15,.38,0,h*(.55+.10*k),a,5);break;
       case 'chaos': rune(x,z,2.25);m.cyl(x,0,z,1.15,.48,h*.8,c,6);crystal(m,x,h*.8,z,.65,h*.5,a);break;
-      case 'nebula': m.cyl(x,0,z,.25,.16,h*.48,c,6);m.ell(x,h*.52,z,1.75,.62,1.75,l,9,4);m.ell(x,h*.68,z,1.25,.6,1.25,a,8,4);for(let k=0;k<3;k++)m.ell(x+Math.cos(k*2.1)*1.5,h*.9,z+Math.sin(k*2.1)*1.5,.16,.16,.16,a,5,3);break;
+      case 'nebula': m.cyl(x,0,z,.25,.16,h*.48,c,6);m.decorative=true;m.ell(x,h*.52,z,1.75,.62,1.75,l,9,4);m.ell(x,h*.68,z,1.25,.6,1.25,a,8,4);for(let k=0;k<3;k++)m.ell(x+Math.cos(k*2.1)*1.5,h*.9,z+Math.sin(k*2.1)*1.5,.16,.16,.16,a,5,3);delete m.decorative;break;
       case 'geode': m.disc(x,.05,z,2.3,2.2,l,10);for(let k=0;k<4;k++){let ang=k*1.57;crystal(m,x+Math.cos(ang)*1.05,0,z+Math.sin(ang)*1.05,.62,h*(.65+k*.16),k%2?a:c);}break;
       case 'storm': m.cyl(x,0,z,1.05,.44,h*.78,c,5);m.ell(x,h*.8,z,.47,.47,.47,a,7,4);rune(x,z,1.9);m.box(x+1.3,.06,z,2.25,.04,.15,a,.4);break;
       case 'temple': pillar(x,z,h*.8);if(i%2===0){pillar(x+2.4,z,h*.8);m.box(x+1.2,h*.8+.5,z,3.9,.45,1.3,a);}break;
@@ -191,7 +210,7 @@ window.CrazyWorld3D = (() => {
     }
     if(x0<=160&&x0+20>=160)flat(160,z0+10,2,20,realm!==1&&BIOMES[region(160,z0+10)?.id]?color(BIOMES[region(160,z0+10).id].light):th.road,.025);
     if(z0<=100&&z0+20>=100)flat(x0+10,100,20,2,realm!==1&&BIOMES[region(x0+10,100)?.id]?color(BIOMES[region(x0+10,100).id].light):th.road,.026);
-    const tree=(x,z,h,co)=>{m.cyl(x,0,z,.27,.13,h*.65,C.wood,6);for(let k=0;k<3;k++)m.cyl(x,h*(.27+k*.19),z,1.3-k*.24,.06,h*.44,k%2?co:mul(co,.87),9);const yy=Math.max(2.8,h*.83);m.ell(x,yy+.42,z,1.07,.61,1.01,mix(co,color('#b5dc7e'),.25),10,5);for(let k=0;k<3;k++){const a=k*TAU/3;m.ell(x+Math.cos(a)*.68,yy,z+Math.sin(a)*.68,.65,.48,.65,mix(co,color('#b0d985'),k%2?.24:.10),9,5);}};
+    const tree=(x,z,h,co)=>{m.cyl(x,0,z,.27,.13,h*.65,C.wood,6);m.decorative=true;for(let k=0;k<3;k++)m.cyl(x,h*(.27+k*.19),z,1.3-k*.24,.06,h*.44,k%2?co:mul(co,.87),9);const yy=Math.max(2.8,h*.83);m.ell(x,yy+.42,z,1.07,.61,1.01,mix(co,color('#b5dc7e'),.25),10,5);for(let k=0;k<3;k++){const a=k*TAU/3;m.ell(x+Math.cos(a)*.68,yy,z+Math.sin(a)*.68,.65,.48,.65,mix(co,color('#b0d985'),k%2?.24:.10),9,5);}delete m.decorative;};
     for(let i=0;i<10;i++){let x=x0+1+rng()*18,z=z0+1+rng()*18,r=region(x,z),kind=r?.id||'wild';kind=({astral:'slime',ruin:'guardian',beast:'wolf',knight:'guardian',shadow:'wolf',titan:'golem',frost:'ice',inferno:'fire',wyrm:'dragon',abyss:'boss',nebula:'slime',crystal:'guardian',storm:'wolf',sanctum:'guardian',void:'wolf',meteor:'golem',eternal:'ice',eclipse:'fire',celestial:'dragon',oblivion:'boss',rustwood:'wolf',foundry:'fire',archive:'guardian',rail:'wolf',reactor:'golem',glass:'golem',frozenlab:'ice',signal:'guardian',airship:'dragon',engine:'boss'})[kind]||kind;if(Math.abs(x-160)<16&&Math.abs(z-100)<16||Math.abs(x-160)<2||Math.abs(z-100)<2||Math.hypot(x-295,z-32.5)<13||r&&Math.hypot(x-r.x/20,z-r.y/20)<4)continue;
       const b=realm!==1&&BIOMES[r?.id];if(b){biomeDecor(m,x,z,b,i,2.5+rng()*3.5);}
       else if(realm===2){const base=r?mix(color(r.color),th.accent,.65):th.accent, h=2.5+rng()*3.8;
@@ -324,6 +343,7 @@ window.CrazyWorld3D = (() => {
   // Smooth ring-based surfaces, decorative ribbons and face graphics.
   // Every geometry detail is original and generated locally; gameplay uses the existing server coordinates.
   function loft(m,x,z,rings,col,n=14){
+    if(m.collisionLoft){m.collisionLoft(x,z,rings,n);return;}
     n=m.low?Math.max(7,Math.floor(n*.58)):n;
     const rows=rings.map(([y,rx,rz,zc=0],i)=>{
       const prev=rings[Math.max(0,i-1)],next=rings[Math.min(rings.length-1,i+1)],dy=Math.max(.001,next[0]-prev[0]);
@@ -671,5 +691,5 @@ window.CrazyWorld3D = (() => {
     }
     return {draw,drawArena,drawPreview,isMoving:()=>moving,projectArena(x,y,h=0){return activeArenaVP?project(arenaPoint(x,y,h),activeArenaVP):arenaProject(x,y,h);},setQuality(v){q=v;},hitBuilding(e){if(!ok)return null;const r=overlay.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*overlay.width,y=(e.clientY-r.top)/r.height*overlay.height;return buildingHits.find(p=>Math.abs(x-p.x)<40&&Math.abs(y-p.y)<45)?.hit;}};
   }catch(e){console.warn('3D not available',e);return null;}}
-  return {create,weaponKind,poseFrame,BIOMES,biomeAt,arenaProject,AVATAR_DEFAULT,AVATAR_COLORS,avatarKey,paintAvatar,sprite,walkPosition,nearbyColliders,shapeBlocked};
+  return {create,weaponKind,poseFrame,BIOMES,biomeAt,arenaProject,AVATAR_DEFAULT,AVATAR_COLORS,avatarKey,paintAvatar,sprite,walkPosition,nearbyColliders,shapeBlocked,collisionPolygon};
 })();

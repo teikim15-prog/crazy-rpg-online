@@ -132,7 +132,7 @@ window.CrazyFX=(()=>{
   function polygon(ctx,points,fill,alpha){if(points.length<3||points.some(p=>!p))return;ctx.globalAlpha=clamp(alpha,0,1);ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(...points[0]);for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);ctx.closePath();ctx.fill();}
   const slashPalettes={sword:['#122a4a','#46d4ff','#e9fcff'],greatsword:['#51253a','#ff9b41','#fff0bd'],dagger:['#34203d','#d77bff','#fff2ff'],spear:['#164140','#6debd8','#d9fff5'],bow:['#345338','#a5ed78','#f5ffdb'],staff:['#312a60','#aa94ff','#e9f5ff']};
   function weaponEffect(ctx,project,e,age,fade,low=false){
-    const kind=weaponKind(e),dx=(e.tx??e.x)-e.x,dy=(e.ty??e.y)-e.y,d=Math.hypot(dx,dy)||1,angle=Math.atan2(dy,dx),[ink,co,light]=slashPalettes[kind]||slashPalettes.sword;
+    const kind=weaponKind(e),dx=(e.tx??e.x)-e.x,dy=(e.ty??e.y)-e.y,d=Math.hypot(dx,dy)||1,angle=e.field&&Number.isFinite(e.aim)?e.aim-Math.PI/2:Math.atan2(dy,dx),[ink,co,light]=slashPalettes[kind]||slashPalettes.sword;
     if(kind==='bow'||kind==='staff'){
       const count=e.arrow?Math.min(e.hits||1,low?3:7):1;
       for(let i=0;i<count;i++){const u=clamp(age*2.2-i*.085,0,1),o=(i-(count-1)/2)*11,x=e.x+dx*u-dy/d*o,y=e.y+dy*u+dx/d*o,tail=kind==='bow'?44:32,head=project(x,y,28),end=project(x-dx/d*tail,y-dy/d*tail,28);
@@ -141,14 +141,14 @@ window.CrazyFX=(()=>{
       return;
     }
     if(age>=.82)return;
-    const u=clamp((age-.06)*1.9,0,1),strength=(.42+.58*Math.sin(Math.PI*clamp(age/.88,0,1)))*fade,r=kind==='greatsword'?51:kind==='dagger'?23:kind==='spear'?43:36,segments=low?5:12,span=kind==='spear'?.42:kind==='dagger'?1.05:1.65;
+    const u=clamp((age-.06)*1.9,0,1),strength=(.42+.58*Math.sin(Math.PI*clamp(age/.88,0,1)))*fade,r=e.field?({greatsword:56,dagger:33,spear:64,sword:44}[kind]||44):kind==='greatsword'?51:kind==='dagger'?23:kind==='spear'?43:36,segments=low?5:12,span=e.field?({greatsword:108,dagger:76,spear:58,sword:94}[kind]||94)*Math.PI/180:kind==='spear'?.42:kind==='dagger'?1.05:1.65;
     // Keep ribbon within the existing attack arc, with a sharply tapered tip and stepped ink edge.
-    const outer=[],inner=[],edge=[];for(let i=0;i<=segments;i++){const q=i/segments,t=angle+(q-.5)*span+span*(u-.5)*.35,w=Math.sin(Math.PI*q),rr=r*(.76+.24*w),h=24+q*13+(kind==='greatsword'?8:0)*Math.sin(q*Math.PI);outer.push(project(e.x+Math.cos(t)*rr,e.y+Math.sin(t)*rr,h));inner.push(project(e.x+Math.cos(t)*(rr-w*(kind==='greatsword'?15:kind==='spear'?6:9)),e.y+Math.sin(t)*(rr-w*(kind==='greatsword'?15:kind==='spear'?6:9)),h-w*10));edge.push(project(e.x+Math.cos(t)*rr*.985,e.y+Math.sin(t)*rr*.985,h-1));}
+    const outer=[],inner=[],edge=[];for(let i=0;i<=segments;i++){const q=i/segments,t=angle+(q-.5)*span+span*(u-.5)*(e.field?.08:.35),w=Math.sin(Math.PI*q),rr=r*(.76+.24*w),h=24+q*13+(kind==='greatsword'?8:0)*Math.sin(q*Math.PI);outer.push(project(e.x+Math.cos(t)*rr,e.y+Math.sin(t)*rr,h));inner.push(project(e.x+Math.cos(t)*(rr-w*(kind==='greatsword'?15:kind==='spear'?6:9)),e.y+Math.sin(t)*(rr-w*(kind==='greatsword'?15:kind==='spear'?6:9)),h-w*10));edge.push(project(e.x+Math.cos(t)*rr*.985,e.y+Math.sin(t)*rr*.985,h-1));}
     polygon(ctx,[...outer,...inner.slice().reverse()],ink,strength*.94);
     polygon(ctx,[...edge,...inner.slice().reverse()],co,strength*.86);
     line(ctx,edge,light,kind==='greatsword'?3.1:2.2,strength);
     if(!low){
-      for(let j=0;j<2;j++){const trail=[];for(let i=0;i<=8;i++){const q=i/8,a=angle+(q-.5)*span*.88+span*(u-.5)*.35-j*.12,rr=r*(.68-.12*j)*(.83+.17*Math.sin(q*Math.PI));trail.push(project(e.x+Math.cos(a)*rr,e.y+Math.sin(a)*rr,18+q*14-j*6));}line(ctx,trail,j?co:light,1.3,strength*(j?.40:.58));}
+      for(let j=0;j<2;j++){const trail=[];for(let i=0;i<=8;i++){const q=i/8,a=angle+(q-.5)*span*.88+span*(u-.5)*(e.field?.08:.35)-j*.12,rr=r*(.68-.12*j)*(.83+.17*Math.sin(q*Math.PI));trail.push(project(e.x+Math.cos(a)*rr,e.y+Math.sin(a)*rr,18+q*14-j*6));}line(ctx,trail,j?co:light,1.3,strength*(j?.40:.58));}
       for(let i=0;i<5;i++){const q=(i+1)/6,a=angle+(q-.5)*span,r0=r*(.67+.24*Math.sin(q*Math.PI)),r1=r0+2+age*7,h=22+q*13;line(ctx,[project(e.x+Math.cos(a)*r0,e.y+Math.sin(a)*r0,h),project(e.x+Math.cos(a)*r1,e.y+Math.sin(a)*r1,h+3)],i%2?co:light,1.4,strength*.72);}
     }
   }
