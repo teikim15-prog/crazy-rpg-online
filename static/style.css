@@ -365,3 +365,30 @@ body{background:#101b2c;color:#f3f0e9}header{background:#152638;border-color:#7e
 body>footer{background:#152638;color:#a9bcca;border-color:#526c80}
 @media(pointer:coarse),(max-width:760px){.world .zone{font-size:11px;padding:6px 8px}.world .world-mini{top:73px;right:8px}.world .world-mini canvas{width:70px;height:70px}.world.scene-focus .mobile-vitals{left:8px;top:39px;width:min(32%,145px);padding:4px 5px}.world.scene-focus .tutorial-quest{left:8px;top:94px;max-width:62%}.world.scene-focus:not(.in-arena) .scene-quick{bottom:92px;left:50%;gap:3px;padding:4px}.scene-quick button{min-width:35px;font-size:10px;padding:6px 8px}.world.scene-focus .notice{bottom:137px;max-width:78%}}
 @media(pointer:coarse) and (orientation:landscape){.world.scene-focus:not(.in-arena) .scene-quick{bottom:17px}.world.scene-focus .notice{bottom:67px}}
+/* Dawn field interface */
+#quickPrefs{box-sizing:border-box;width:min(410px,94vw);margin:auto;padding:20px 25px 22px;max-height:90dvh;overflow:auto;background:linear-gradient(145deg,#233953fa,#111e35fc 82%);color:#f9f5e9;border:1px solid #d9c99e99;border-radius:18px;box-shadow:0 26px 90px #050a1f80;color-scheme:dark}
+#quickPrefs::backdrop{background:#09132570}
+#quickPrefs header,#quickPrefs footer{display:flex;align-items:center;justify-content:space-between;position:static;height:auto;background:none;padding:0;border:0;margin:0;max-width:none}
+#quickPrefs h2{font-size:21px;letter-spacing:.03em;margin:0;color:#ffebbc}
+#quickPrefs label{display:flex;margin:0;min-height:46px;align-items:center;gap:8px;border-bottom:1px solid #b8d1ff21;font-size:14px;color:#edf3ff}
+#quickPrefs select,#quickPrefs input{margin:0 0 0 auto;width:45%;padding:6px 9px;accent-color:#e9ca8c;font:inherit;background:#17293f;border:1px solid #718599;border-radius:8px;color:#fff}
+#quickPrefs input[type=checkbox]{width:20px;height:20px}
+#quickPrefs output,#liveStats{font-size:12px;color:#add9ef}#liveStats{margin:11px 0}
+#quickPrefs footer{margin-top:18px}#quickPrefs button{font-size:13px;color:#fff5df;background:#304762;border:1px solid #61778a;padding:8px 13px;border-radius:20px}
+#quickPrefs #prefNews,#sceneFocus{color:#20334b;background:#f6e5bd}
+.world .performance #quality,.world .look-hint{display:none}
+.world .performance{gap:6px;background:none;box-shadow:none;border:none;align-items:center}
+.world .performance button,.world.scene-focus .scene-quick button{border-radius:20px;padding:8px 13px;color:#f8f3e8;background:#142a44d9;border:1px solid #efdca468;font-size:12px;box-shadow:0 3px 9px #07133a30}
+.world .performance button:hover,.world.scene-focus .scene-quick button:hover{background:#ffebbb;color:#162940}
+.world .performance #performance{font-size:11px;font-variant-numeric:tabular-nums;color:white;text-shadow:0 1px 4px #000,0 0 8px #123}
+.world.scene-focus:not(.in-arena) .scene-quick{background:none;border:none;gap:6px}
+.world.scene-focus .mobile-vitals{background:linear-gradient(100deg,#10233ce6,#122d4670 80%,transparent);border-left:2px solid #ecd198;border-radius:0;padding:9px 14px}
+.world.scene-focus .mobile-hp-track{border-radius:4px;overflow:hidden}
+.world.scene-focus .mobile-hp-track i{background:linear-gradient(90deg,#4ac8b4,#c6ffbe)}
+.world.scene-focus .mobile-controls button{box-shadow:inset 0 0 0 3px #142c4c66,0 4px 10px #0b173f4a}
+.world.scene-focus .mobile-strike .mobile-attack{background:radial-gradient(ellipse at 25% 10%,#597a9b,#12223f 85%);border:2px solid #ffe2a5}
+.world.scene-focus .mobile-strike .mobile-magic{background:linear-gradient(135deg,#905cbb,#353263)}
+.world.scene-focus .mobile-strike .mobile-heal{background:linear-gradient(135deg,#459082,#183e54)}
+.world.scene-focus .notice{border-radius:20px;padding:7px 15px}
+@media(max-width:760px),(pointer:coarse){.world .performance button,.world.scene-focus .scene-quick button{padding:6px 8px;font-size:10px}.world .performance{gap:3px;top:3px;right:3px}.world.scene-focus:not(.in-arena) .scene-quick{gap:3px}.world.scene-focus .mobile-vitals{padding:5px 7px}}
+@media(max-width:560px) and (orientation:portrait){.world.scene-focus:not(.in-arena) .scene-quick{bottom:8px}.world.scene-focus .mobile-combat,.world.scene-focus .joystick{bottom:58px}.world.scene-focus .notice{bottom:198px}.world .performance #performance{font-size:10px}}

@@ -8,6 +8,7 @@ from pathlib import Path
 from http.cookies import SimpleCookie
 from urllib.parse import urlparse, urlencode, parse_qs
 from urllib.request import Request, urlopen
+import gzip
 import base64
 ROOT=Path(__file__).resolve().parent; DB=ROOT/'world.sqlite3'; LOCK=threading.RLock()
 W,H=12800,8000; WORLD={}; SESS={}; MOBS={}; CHAT=[]; NEXT=0; EFFECTS=deque(maxlen=320); EFFECT_NEXT=0
@@ -71,6 +72,8 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v039','log','v0.39 · 모험의 첫걸음 & 정밀 전투','첫 로그인 대화형 튜토리얼: 훈련교관 루크, 보급관 세라, 길잡이 아린과 대화하세요. 원형·회전 지형 충돌과 전방 무기 판정, 지형에 막히는 기본 공격, 몬스터 공격 예고 및 회피를 적용했습니다. 이동 보정 및 그래픽 렌더링 부하를 개선했습니다. 기존 계정과 성장 데이터는 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v040','log','v0.40 · 길과 검기의 정밀 조정','나무 잎과 낮은 장식의 불필요한 충돌을 제거하고, 바위의 실제 메시 및 수정의 다각형 모서리에 맞춰 좁은 길 이동을 개선했습니다. 필드 근접 공격 범위와 적 몸체 접촉 판정을 조정하고 실제 검기 범위도 반영했습니다. 몬스터 공격 범위, PvP, 계정과 성장 데이터는 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v041','log','v0.41 · 여명의 궤적: 비주얼 개편','오리지널 파노라마 하늘과 카메라 회전, 새로운 셀 셰이딩과 자연광, 나뭇가지·잎·지붕과 건축 디테일, 캐릭터 주변 부드러운 접촉 그림자, 모험 화면 중심의 메뉴 디자인으로 리뉴얼했습니다. 기존 지형 충돌, 공격 판정, 계정과 플레이어 성장 데이터는 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v042','log','v0.42 · 하늘 정원','마을에 하늘 정원과 별빛 분수가 등장합니다. 이동 입력 전송과 동기화 방식을 개선하고 타격 연출을 바꿨습니다. 모험 중 설정 버튼을 누르거나 O 키로 화질, 카메라와 소리를 조절하세요.','SYSTEM',time.time()))
+
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -1467,19 +1470,23 @@ def snapshot(p):
     story=story_snapshot(p)
     jobs=[{'id':j,'name':JOBS[j][0],'description':JOBS[j][1],'unlocked':job_unlocked(p,j),'hidden':j in HIDDEN_JOBS,'divine':j=='fatebreaker','clue':HIDDEN_JOBS[j][0] if j in HIDDEN_JOBS else ''} for j in [*BASIC_JOBS,*HIDDEN_JOBS]]
     second_jobs=[dict(id=j,name=JOBS[j][0],description=JOBS[j][1],hidden=parent in HIDDEN_JOBS,unlocked=job_unlocked(p,j),parent=JOBS[parent][0],level=level,chapter=chapter,skill=JOB_SKILLS[j],divine=j=='concept',clue='초월 NPC 존재를 실제로 쓰러뜨린 경우에만 해금 (관리자도 예외 없음) · 깨라고 만든 게 아니다.' if j=='concept' else '') for j,(parent,level,chapter) in SECOND_JOBS.items()]
-    return dict(tutorial=tutorial_status(p),stat_info=stat_status(p),skills=skill_status(p),announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int(normal_attack_base(p)*job_config(p)[2]),'effective_skill_atk':int(skill_attack_base(p)*job_config(p)[3]),'free_shop':free_shop(p),'defense':total_defense(p),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':0,'name':'난리 대륙 · 오픈월드','regions':OPEN_REGIONS},jobs=jobs,second_jobs=second_jobs,story=story,chat=CHAT,**field_entities(p,t))
+    return dict(tutorial=tutorial_status(p),stat_info=stat_status(p),skills=skill_status(p),announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int(normal_attack_base(p)*job_config(p)[2]),'effective_skill_atk':int(skill_attack_base(p)*job_config(p)[3]),'free_shop':free_shop(p),'defense':total_defense(p),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':0,'name':'여명의 대륙','regions':OPEN_REGIONS},jobs=jobs,second_jobs=second_jobs,story=story,chat=CHAT,**field_entities(p,t))
 
 
 def combat_snapshot(p, compact=False, field=False):
     if compact is True and p['name'] in ARENA_BY_PLAYER:
-        return {'arena_frame':True,'arena':arena_status(p),'skills':skill_status(p,compact=True),'me':{'potions':p['potions'],'msg':p['msg']}}
+        return {'arena_frame':True,'server_time':time.monotonic(),'arena':arena_status(p),'skills':skill_status(p,compact=True),'me':{'potions':p['potions'],'msg':p['msg']}}
     if field is True and p['name'] not in ARENA_BY_PLAYER:return field_snapshot(p)
     return snapshot(p)
 
 class Handler(BaseHTTPRequestHandler):
     def send(self,status,data,ctype='application/json; charset=utf-8',cookie=None):
         if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode()
-        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','public, max-age=86400' if ctype in ('audio/mpeg','image/webp') else 'no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+        compress=(self.path=='/api/sync' and len(data)>1024 and 'gzip' in [v.strip() for v in self.headers.get('Accept-Encoding','').split(',')])
+        if compress:data=gzip.compress(data,compresslevel=1)
+        self.send_response(status)
+        if compress:self.send_header('Content-Encoding','gzip')
+        self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','public, max-age=86400' if ctype in ('audio/mpeg','image/webp') else 'no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
         if cookie:self.send_header('Set-Cookie',cookie)
         self.end_headers();self.wfile.write(data)
     def errorj(self,code,msg): self.send(code,{'error':msg})
@@ -1589,6 +1596,27 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<n<=8192:raise ValueError()
             d=json.loads(self.rfile.read(n));assert isinstance(d,dict)
         except (ValueError,AssertionError,TypeError):return self.errorj(400,'잘못된 요청')
+        if path in ('/api/sync','/api/input'):
+            with LOCK:
+                p=self.player()
+                if not p:return self.errorj(401,'로그인해 주세요.')
+                try:
+                    x=float(d.get('x',0));y=float(d.get('y',0))
+                    if not math.isfinite(x) or not math.isfinite(y):raise ValueError()
+                    seq=d.get('seq');stream=d.get('stream')
+                    ordered=type(seq) is int and 0<=seq<2**53 and isinstance(stream,str) and 1<=len(stream)<=48
+                    if not ordered or stream!=p.get('_input_stream') or seq>p.get('_input_seq',-1):
+                        if ordered:p['_input_stream']=stream;p['_input_seq']=seq
+                        l=max(1,math.hypot(x,y));p['dx']=x/l;p['dy']=y/l;p['move']=time.monotonic()
+                except (ValueError,TypeError,OverflowError):return self.errorj(400,'잘못된 이동')
+                if path=='/api/input':return self.send(200,b'{}')
+                frame=combat_snapshot(p,d.get('arena_frame'),d.get('field_frame'))
+                cursor=d.get('after_fx')
+                if type(cursor) is int and 'effects' in frame:
+                    frame['effects']=[e for e in frame['effects'] if e['id']>cursor]
+                # Freeze mutable state before releasing the simulation lock.
+                payload=json.dumps(frame,ensure_ascii=False,separators=(',',':')).encode()
+            return self.send(200,payload)
         with LOCK:
             if path in ('/api/signup','/api/login'):
                 ip=self.client_address[0]
@@ -1615,13 +1643,6 @@ class Handler(BaseHTTPRequestHandler):
                 if p['name'] in ARENA_BY_PLAYER:arena_action(p,'arena_leave')
                 save(p);SESS.pop(self.token(),None);p['last']=0;p['move']=0
                 return self.send(200,{'ok':True},cookie='crazy_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')
-            if path=='/api/sync':
-                try:
-                    x=float(d.get('x',0));y=float(d.get('y',0))
-                    if not math.isfinite(x) or not math.isfinite(y):raise ValueError()
-                    l=max(1,math.hypot(x,y));p['dx']=x/l;p['dy']=y/l;p['move']=time.monotonic()
-                except (ValueError,TypeError,OverflowError):return self.errorj(400,'잘못된 이동')
-                return self.send(200,combat_snapshot(p,d.get('arena_frame'),d.get('field_frame')))
             if path!='/api/action':return self.errorj(404,'페이지 없음')
             act=d.get('action')
             if act in ('attack','magic','skill_use'):
