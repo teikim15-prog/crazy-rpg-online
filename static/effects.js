@@ -152,14 +152,50 @@ window.CrazyFX=(()=>{
   function impactEffect(ctx,project,e,age,fade,low=false){
     const count=low?4:8,dx=(e.x-(e.sx??e.x)),dy=(e.y-(e.sy??e.y)),base=Math.atan2(dy,dx),seed=e.seed||e.id||0,[ink,col,light]=slashPalettes[weaponKind(e)]||slashPalettes.sword;
     for(let i=0;i<count;i++){const a=base+(i-count/2)*.45+(seed%4)*.16,r=(10+i*4)*age,h=22+Math.sin(Math.PI*age)*(8+i%4*10);line(ctx,[project(e.x+Math.cos(a)*r*.35,e.y+Math.sin(a)*r*.35,h-5),project(e.x+Math.cos(a)*r,e.y+Math.sin(a)*r,h)],i%3===0?light:col,low?1.5:2.5,fade);}
-    if(!low&&age<.32){const pt=project(e.x,e.y,30),s=13*(1-age/.32);if(pt){const [x,y]=pt;polygon(ctx,[[x-s*1.8,y+s*.23],[x-s*.22,y-s*.22],[x+s*.30,y-s*1.55],[x+s*.22,y-s*.20],[x+s*1.7,y-s*.38],[x+s*.18,y+s*.20],[x+s*.04,y+s*1.3],[x-s*.20,y+s*.18]],ink,fade*.65);polygon(ctx,[[x-s,y],[x,y-s],[x+s,y],[x,y+s]],light,fade*.8);}}
+    if(age<.24){ctx.save();ctx.globalCompositeOperation='lighter';glow(ctx,project(e.x,e.y,29),col,low?14:29,fade*(1-age/.24)*.6);ctx.restore();}if(!low&&age<.32){const pt=project(e.x,e.y,30),s=13*(1-age/.32);if(pt){const [x,y]=pt;polygon(ctx,[[x-s*1.8,y+s*.23],[x-s*.22,y-s*.22],[x+s*.30,y-s*1.55],[x+s*.22,y-s*.20],[x+s*1.7,y-s*.38],[x+s*.18,y+s*.20],[x+s*.04,y+s*1.3],[x-s*.20,y+s*.18]],ink,fade*.65);polygon(ctx,[[x-s,y],[x,y-s],[x+s,y],[x,y+s]],light,fade*.8);}}
   }
+  // Cached, soft emissive sprites. Light and ribbons are world-projected, not flat HUD icons.
+  const glowCache=new Map();
+  function glowSprite(col){if(glowCache.has(col))return glowCache.get(col);const cv=document.createElement('canvas');cv.width=cv.height=96;const c=cv.getContext('2d'),g=c.createRadialGradient(48,48,0,48,48,48);g.addColorStop(0,'#ffffff');g.addColorStop(.15,col);g.addColorStop(.44,col+'65');g.addColorStop(1,col+'00');c.fillStyle=g;c.fillRect(0,0,96,96);glowCache.set(col,cv);return cv;}
+  function glow(ctx,p,col,size,alpha){if(!p||!Number.isFinite(size)||size<1)return;ctx.globalAlpha=clamp(alpha,0,1);ctx.drawImage(glowSprite(col),p[0]-size,p[1]-size,size*2,size*2);}
+  function luminousLine(ctx,pts,col,w,alpha,low){if(!low)line(ctx,pts,col,w*3.2,alpha*.15);line(ctx,pts,col,w*1.55,alpha*.65);line(ctx,pts,'#fff9e9',Math.max(.8,w*.45),alpha*.88);}
+  function skillEffect(ctx,project,e,age,fade,low=false){
+    const job=advanced[e.job]||e.job,kind=weaponKind(e),palette=slashPalettes[kind]||slashPalettes.sword,
+      col=e.kind==='bossblast'||e.kind==='blast'?'#ff795b':e.ranker?'#dcc4ff':colors[job]||palette[1],
+      seed=e.seed||((e.id||1)*2.399963),rad=clamp(e.radius||85,35,205),u=clamp(age,0,1),
+      flash=Math.sin(Math.PI*Math.min(u*1.7,1)),alpha=Math.min(1,fade*1.4),n=low?14:30;
+    const color=col.length===7?col:palette[1],aim=Math.atan2((e.ty??e.y)-e.y,(e.tx??e.x)-e.x);
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    const root=project(e.x,e.y,28),edge=project(e.x+rad*.54,e.y,28),size=root&&edge?clamp(Math.hypot(edge[0]-root[0],edge[1]-root[1]),18,142):45;
+    glow(ctx,root,color,size*(.7+flash*.55),alpha*.40);
+    // Two flowing, rising ribbons: their plane, radius and height vary with the cast.
+    const caster=kind==='staff'||e.ranker||['mage','chronomancer','chaos','priest','paladin'].includes(job)||e.kind==='blast'||e.kind==='bossblast';
+    const ranged=kind==='bow'||job==='archer';
+    const bands=low?1:3;
+    for(let b=0;b<bands;b++){const pts=[],outer=[],inner=[],rr=rad*(.34+.58*u)*(1-b*.17);
+      for(let i=0;i<=n;i++){const q=i/n,ang=(caster?seed+u*3.7+b*2.1:aim-1.28+u*.8)+q*(caster?Math.PI*1.82:2.24),w=Math.sin(q*Math.PI),r=rr*(.78+.22*w),h=caster?9+(20+b*15)*w+u*25:18+q*22+b*10;
+        const p=(r,dh=0)=>project(e.x+Math.cos(ang)*r,e.y+Math.sin(ang)*r,h+dh);
+        pts.push(p(r));outer.push(p(r+w*8,4*w));inner.push(p(r-w*(12+b*2),-5*w));
+      }
+      polygon(ctx,[...outer,...inner.reverse()],color,alpha*.13);luminousLine(ctx,pts,color,low?2.2:3.7,alpha*(.76-b*.12),low);
+    }
+    if(caster){
+      const beams=low?3:7;for(let j=0;j<beams;j++){const a=seed+j*Math.PI*2/beams+u*.9,rr=rad*(.22+.40*u),x=e.x+Math.cos(a)*rr,y=e.y+Math.sin(a)*rr,h=32+Math.sin(Math.PI*u)*(50+(j%3)*18);
+        const bottom=project(x,y,4),top=project(x+Math.cos(a)*13,y+Math.sin(a)*13,h);
+        luminousLine(ctx,[bottom,top],color,low?1.4:2.3,alpha*.52,low);glow(ctx,top,color,low?9:15,alpha*.43);
+      }
+    }else if(ranged){const num=low?3:7;for(let i=0;i<num;i++){const a=aim+(i-(num-1)/2)*.13,r=rad*clamp(u*1.8-i*.035,0,1),x=e.x+Math.cos(a)*r,y=e.y+Math.sin(a)*r,h=27+Math.sin(u*Math.PI)*24;const head=project(x,y,h),tail=project(x-Math.cos(a)*34,y-Math.sin(a)*34,h-6);luminousLine(ctx,[tail,head],color,3,alpha,low);glow(ctx,head,color,13,alpha*.72);}}
+    // Sparks follow world space; capped by low/high settings.
+    const count=low?7:21;for(let i=0;i<count;i++){const a=seed+i*2.399963,r=rad*(.15+(i%7)*.11)*(u*.83+.17),h=12+Math.sin(Math.PI*u)*(18+(i%5)*19),p=project(e.x+Math.cos(a)*r,e.y+Math.sin(a)*r,h),tail=project(e.x+Math.cos(a)*(r-12),e.y+Math.sin(a)*(r-12),h-7);luminousLine(ctx,[tail,p],color,1.2+((i%3)*.5),alpha*.65,true);if(!low&&i%4===0)glow(ctx,p,color,9+4*flash,alpha*.42);}
+    ctx.restore();
+  }
+  function skillPulse(actor,t){for(let i=active.length-1;i>=0;i--){const e=active[i],d=t-e.start;if(e.actor===actor&&e.kind==='skill'&&d>=0&&d<700)return Math.sin(Math.PI*d/700);}return 0;}
   function draw(ctx,project,t,low=false){
     for(let i=active.length-1;i>=0;i--)if(t-active[i].start>active[i].dur)active.splice(i,1);
     ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
     for(const e of active){const age=clamp((t-e.start)/e.dur,0,1),fade=1-age,p=project(e.x,e.y,0);if(!p)continue;const job=advanced[e.job]||e.job;let c=e.ranker?'#cf8cff':colors[job]||'#f9dc91',r=e.radius||100;
       if(e.kind==='attack'){weaponEffect(ctx,project,e,age,fade,low);}
-      else if(e.kind==='skill'||e.kind==='bossblast'){if(e.kind==='bossblast')c='#ff624c';const rr=r*(.23+.77*age),kind=window.CrazyWorld3D?.weaponKind({gear_family:e.weapon_family,job:e.job});if(e.kind==='bossblast'||e.ranker||kind==='staff'){ring(ctx,project,e,rr,c,7*fade+2,fade,6);particles(ctx,project,e,r,c,age,fade,low?8:20);}else weaponEffect(ctx,project,e,age,fade,low);
+      else if(e.kind==='skill'||e.kind==='bossblast'){skillEffect(ctx,project,e,age,fade,low);if(e.kind==='bossblast')c='#ff624c';const rr=r*(.23+.77*age),kind=window.CrazyWorld3D?.weaponKind({gear_family:e.weapon_family,job:e.job});if(e.kind==='bossblast'||e.ranker||kind==='staff'){ring(ctx,project,e,rr,c,7*fade+2,fade,6);particles(ctx,project,e,r,c,age,fade,low?8:20);}else weaponEffect(ctx,project,e,age,fade,low);
         if(!low&&['mage','chronomancer','chaos','dragonknight','archer'].includes(job)){for(let j=0;j<8;j++){let a=e.seed+j*Math.PI/4,xx=e.x+Math.cos(a)*rr*.7,yy=e.y+Math.sin(a)*rr*.7;line(ctx,[project(xx,yy,100*(1-age)),project(xx,yy,0)],j%2?'#fff':c,3,fade*.8);}}
         if(!low&&e.kind==='skill'){
           if(['priest','paladin'].includes(job)){ring(ctx,project,e,rr*.55,'#fcffcb',4,fade,70);for(let j=0;j<4;j++){const a=j*Math.PI/2;line(ctx,[project(e.x+Math.cos(a)*rr*.7,e.y+Math.sin(a)*rr*.7,0),project(e.x+Math.cos(a)*rr*.7,e.y+Math.sin(a)*rr*.7,80*(1-age))],'#f8ffbf',4,fade);}}
@@ -172,5 +208,5 @@ window.CrazyFX=(()=>{
       else if(e.kind==='purchase'){particles(ctx,project,e,40,'#ffdb8a',age,fade,8);}
     }ctx.restore();
   }
-  return {unlock,toggle,setVolume,setMusic,setBattle,reset,ingest,tick,draw,attackPose,weaponEffect,impactEffect,arenaSound:e=>{sound(e.kind==='blast'?{...e,kind:'bossblast'}:e,1);if(['attack','skill'].includes(e.kind)&&e.amount>0)sound({...e,kind:'hit'},.9);},ui:()=>sound({kind:'ui'},.8),status:()=>ac?.state||'off'};
+  return {unlock,toggle,setVolume,setMusic,setBattle,reset,ingest,tick,draw,attackPose,weaponEffect,impactEffect,skillEffect,skillPulse,arenaSound:e=>{sound(e.kind==='blast'?{...e,kind:'bossblast'}:e,1);if(['attack','skill'].includes(e.kind)&&e.amount>0)sound({...e,kind:'hit'},.9);},ui:()=>sound({kind:'ui'},.8),status:()=>ac?.state||'off'};
 })();
