@@ -70,6 +70,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v038','log','v0.38 · 가까워진 모험, 빛나는 전투','실제 플레이 화면을 중심으로 가까운 추적 3인칭 카메라, 지형의 시각적 높낮이와 색상 경계 혼합, 자연스러운 바닥 소재와 보스 외형, 필살기 발광/리본/입자 및 충격 효과를 개선했습니다. 모바일 전체 모험 화면과 메뉴 전환, 주변 레이더 미니맵을 추가했습니다. 1인칭, 기존 데이터·전투 판정·지형 충돌·성장 규칙을 유지합니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v039','log','v0.39 · 모험의 첫걸음 & 정밀 전투','첫 로그인 대화형 튜토리얼: 훈련교관 루크, 보급관 세라, 길잡이 아린과 대화하세요. 원형·회전 지형 충돌과 전방 무기 판정, 지형에 막히는 기본 공격, 몬스터 공격 예고 및 회피를 적용했습니다. 이동 보정 및 그래픽 렌더링 부하를 개선했습니다. 기존 계정과 성장 데이터는 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v040','log','v0.40 · 길과 검기의 정밀 조정','나무 잎과 낮은 장식의 불필요한 충돌을 제거하고, 바위의 실제 메시 및 수정의 다각형 모서리에 맞춰 좁은 길 이동을 개선했습니다. 필드 근접 공격 범위와 적 몸체 접촉 판정을 조정하고 실제 검기 범위도 반영했습니다. 몬스터 공격 범위, PvP, 계정과 성장 데이터는 유지됩니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v041','log','v0.41 · 여명의 궤적: 비주얼 개편','오리지널 파노라마 하늘과 카메라 회전, 새로운 셀 셰이딩과 자연광, 나뭇가지·잎·지붕과 건축 디테일, 캐릭터 주변 부드러운 접촉 그림자, 모험 화면 중심의 메뉴 디자인으로 리뉴얼했습니다. 기존 지형 충돌, 공격 판정, 계정과 플레이어 성장 데이터는 유지됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -1574,7 +1575,7 @@ class Handler(BaseHTTPRequestHandler):
                 if p:self.send(200,snapshot(p))
                 else:self.errorj(401,'로그인해 주세요.')
             return
-        files={'/chronicle-cover.webp':('chronicle-cover.webp','image/webp'),'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/collision.json':('collision.json','application/json; charset=utf-8'),'/world3d.js':('world3d.js','text/javascript; charset=utf-8'),'/effects.js':('effects.js','text/javascript; charset=utf-8'),'/music/divine-judgment.mp3':('divine-judgment.mp3','audio/mpeg'),'/music/end-of-existence.mp3':('end-of-existence.mp3','audio/mpeg')}
+        files={'/dawn-panorama.webp':('dawn-panorama.webp','image/webp'),'/chronicle-cover.webp':('chronicle-cover.webp','image/webp'),'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/collision.json':('collision.json','application/json; charset=utf-8'),'/world3d.js':('world3d.js','text/javascript; charset=utf-8'),'/effects.js':('effects.js','text/javascript; charset=utf-8'),'/music/divine-judgment.mp3':('divine-judgment.mp3','audio/mpeg'),'/music/end-of-existence.mp3':('end-of-existence.mp3','audio/mpeg')}
         if path in files:
             name,typ=files[path];self.send(200,(ROOT/'static'/name).read_bytes(),typ)
         else:self.errorj(404,'페이지 없음')
