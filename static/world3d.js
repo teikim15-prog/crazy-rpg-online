@@ -5,14 +5,16 @@ window.CrazyWorld3D = (() => {
   const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const norm=a=>mul(a,1/(Math.hypot(...a)||1));
   const collisionGrid=new Map();let collisionReady=false;
-  if(typeof fetch==='function')fetch('/collision.json?v=033').then(r=>{if(!r.ok)throw Error('colliders');return r.json();}).then(boxes=>{
+  if(typeof fetch==='function')fetch('/collision.json?v=039').then(r=>{if(!r.ok)throw Error('colliders');return r.json();}).then(boxes=>{
     for(const b of boxes)for(let x=Math.floor((b[0]-10)/100);x<=Math.floor((b[2]+10)/100);x++)for(let y=Math.floor((b[1]-10)/100);y<=Math.floor((b[3]+10)/100);y++){const k=x+':'+y;if(!collisionGrid.has(k))collisionGrid.set(k,[]);collisionGrid.get(k).push(b);}
     collisionReady=true;
   }).catch(()=>{});
-  function blocked(x,y){return (collisionGrid.get(Math.floor(x/100)+':'+Math.floor(y/100))||[]).some(b=>x>b[0]-8&&x<b[2]+8&&y>b[1]-8&&y<b[3]+8);}
+  function shapeBlocked(x,y,b,r=6){const [x1,y1,x2,y2,k]=b;if(!(x1-r<x&&x<x2+r&&y1-r<y&&y<y2+r))return false;if(k===1)return ((x-(x1+x2)/2)/((x2-x1)/2+r))**2+((y-(y1+y2)/2)/((y2-y1)/2+r))**2<1;let dx,dy;if(k===2){const [cx,cy,hw,hd,a]=b.slice(5),xx=x-cx,yy=y-cy;dx=Math.max(0,Math.abs(xx*Math.cos(a)-yy*Math.sin(a))-hw);dy=Math.max(0,Math.abs(xx*Math.sin(a)+yy*Math.cos(a))-hd);}else{dx=Math.max(x1-x,0,x-x2);dy=Math.max(y1-y,0,y-y2);}return dx*dx+dy*dy<r*r||(dx===0&&dy===0);}
+  function blocked(x,y,r=6){return (collisionGrid.get(Math.floor(x/100)+':'+Math.floor(y/100))||[]).some(b=>shapeBlocked(x,y,b,r));}
   function walkPosition(x,y,dx,dy,w=12800,h=8000){
-    if(!collisionReady||blocked(x,y))return [x,y];
-    const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/5));
+    if(!collisionReady)return [x,y];
+    if(blocked(x,y)){const ox=x,oy=y;outer:for(let r=12;r<=300;r+=12)for(let i=0;i<16;i++){const a=i*TAU/16,xx=clamp(ox+Math.cos(a)*r,25,w-25),yy=clamp(oy+Math.sin(a)*r,25,h-25);if(!blocked(xx,yy)){x=xx;y=yy;break outer;}}}
+    const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/4));
     for(let i=0;i<steps;i++){const xx=clamp(x+dx/steps,25,w-25),yy=clamp(y+dy/steps,25,h-25);if(!blocked(xx,y))x=xx;if(!blocked(x,yy))y=yy;}return [x,y];
   }
   function nearbyColliders(x,y,w,h){const result=new Set();for(let a=Math.floor(x/100);a<=Math.floor((x+w)/100);a++)for(let b=Math.floor(y/100);b<=Math.floor((y+h)/100);b++)for(const r of collisionGrid.get(a+':'+b)||[])result.add(r);return result;}
@@ -67,7 +69,7 @@ window.CrazyWorld3D = (() => {
   const biomeAt=(regions,x,z)=>regions.find(r=>x>=r.bounds[0]&&x<=r.bounds[1]&&z>=r.bounds[2]&&z<=r.bounds[3]);
   function biomeDecor(m,x,z,b,i,h){
     const c=color(b.obj),a=color(b.accent),g=color(b.ground),l=color(b.light),r=.8+h*.14;
-    const rock=(xx,zz,rx,ry,rz,co=c)=>{const start=m.a.length;m.ell(xx,ry*.35,zz,rx,ry,rz,co,15,7);
+    const rock=(xx,zz,rx,ry,rz,co=c)=>{const start=m.a.length;m.collisionScale=.88;m.ell(xx,ry*.35,zz,rx,ry,rz,co,12,6);delete m.collisionScale;
       const phase=xx*.29+zz*.21;
       for(let j=start;j<m.a.length;j+=9){const X=m.a[j],Y=m.a[j+1],Z=m.a[j+2],ang=Math.atan2((Z-zz)/rz,(X-xx)/rx),layer=Math.max(0,Y/ry),rough=.85+.10*Math.sin(ang*3+phase)+.04*Math.cos(ang*5-layer*2+phase),stratum=Math.sin(layer*13+Math.sin(ang*2+phase)*.45),edge=Math.min(.97,rough+.06*stratum);
         m.a[j]=xx+(X-xx)*edge;m.a[j+2]=zz+(Z-zz)*edge;
@@ -89,7 +91,7 @@ window.CrazyWorld3D = (() => {
       case 'ravine': rock(x,z,r*1.45,h*.7,r*.65,c);rock(x+.8,z+.4,r*.6,h*.43,r*.8,mul(c,.75));break;
       case 'dunes': {
         rock(x,z,r*2.45,.65+h*.16,r*1.65,mix(c,l,.56));
-        if(i%3===0){const j=m.a.length;m.cyl(x,0,z,1.55,0,h+1,c,4);m.cyl(x,h+.7,z,.24,0,.35,a,4);m.a.length=j;
+        if(i%3===0){const j=m.a.length;m.collisionRatioZ=.60;m.cyl(x,0,z,1.53,0,h+1,c,4);delete m.collisionRatioZ;m.cyl(x,h+.7,z,.24,0,.35,a,4);m.a.length=j;
           const height=h+1,shape=[[0,1.53,.92],[height*.13,1.39,.87],[height*.37,1.20,.72],[height*.45,1.12,.68],[height*.64,.81,.62],[height*.72,.88,.54],[height*.89,.56,.42],[height*.96,.37,.24],[height,.06,.06]];
           loft(m,x,z,shape,mix(c,l,.26),7);
           for(let k=0;k<4;k++){const yy=height*(.15+k*.17),rr=1.48*(1-yy/height);for(let v=0;v<7;v++){const p=(aa,R,Y)=>[x+Math.cos(aa)*R,Y,z+Math.sin(aa)*R*.60];let q=v*TAU/7,t=(v+1)*TAU/7;m.quad(p(q,rr,yy),p(t,rr,yy),p(t,rr*.96,yy+.055),p(q,rr*.96,yy+.055),mul(c,.77));}}
@@ -600,31 +602,39 @@ window.CrazyWorld3D = (() => {
       const smoothFactor=1-Math.exp(-dt*12);
       let own=smooth.get('p:'+me.name);if(!own)own={x:mx,z:mz,v:0};
       // Predict movement locally and reconcile with authoritative server snapshots.
-      if(next){const d=Math.hypot(mx-own.x,mz-own.z);if(d>6||blocked(own.x*20,own.z*20)){own.x=mx;own.z=mz;own.ex=own.ez=0;}else{own.ex=mx-own.x;own.ez=mz-own.z;}}
-      if(own.ex!==undefined){const k=1-Math.exp(-dt*8),ex=own.ex*k,ez=own.ez*k;const [cx,cy]=walkPosition(own.x*20,own.z*20,ex*20,ez*20);own.x=cx/20;own.z=cy/20;own.ex-=ex;own.ez-=ez;}
-      const dir=Math.max(1,Math.hypot(input.x,input.y));const prevX=own.x,prevZ=own.z;const [wx,wy]=walkPosition(own.x*20,own.z*20,input.x/dir*210*dt,input.y/dir*210*dt,state.world.width,state.world.height);own.x=wx/20;own.z=wy/20;
-      if(!input.x&&!input.y){const [px,py]=walkPosition(own.x*20,own.z*20,(mx-own.x)*20*smoothFactor,(mz-own.z)*20*smoothFactor);own.x=px/20;own.z=py/20;}if(Math.hypot(own.x-mx,own.z-mz)>6){own.x=mx;own.z=mz;}
+      if(next){
+        const lag=Math.min(.22,Math.max(0,(state.netDelay||0)/2000)),mv=state.motion||{x:0,y:0};
+        const [sx,sy]=walkPosition(me.x,me.y,mv.x*210*lag,mv.y*210*lag,state.world.width,state.world.height);
+        const ax=sx/20,az=sy/20,d=Math.hypot(ax-own.x,az-own.z);
+        if(d>9||blocked(own.x*20,own.z*20)){own.x=ax;own.z=az;own.ex=own.ez=0;}
+        else{own.ex=ax-own.x;own.ez=az-own.z;}
+      }
+      const dir=Math.max(1,Math.hypot(input.x,input.y)),walking=Math.hypot(input.x,input.y)>.03,prevX=own.x,prevZ=own.z;
+      if(own.ex!==undefined){const k=1-Math.exp(-dt*(walking?3.5:10)),ex=own.ex*k,ez=own.ez*k;const [cx,cy]=walkPosition(own.x*20,own.z*20,ex*20,ez*20);own.x=cx/20;own.z=cy/20;own.ex-=ex;own.ez-=ez;}
+      const [wx,wy]=walkPosition(own.x*20,own.z*20,input.x/dir*210*dt,input.y/dir*210*dt,state.world.width,state.world.height);own.x=wx/20;own.z=wy/20;
       own.v=Math.hypot(own.x-prevX,own.z-prevZ)/Math.max(dt,.001);moving=own.v>.25;own.frame=gaitFrame(own,Math.hypot(own.x-prevX,own.z-prevZ),dt);smooth.set('p:'+me.name,own);
       camX+=(own.x-camX)*(1-Math.exp(-dt*12));camZ+=(own.z-camZ)*(1-Math.exp(-dt*12));
-      const cam=camera(opt?.mode==='first'?own.x:camX,opt?.mode==='first'?own.z:camZ,{...opt,pulse:window.CrazyFX?.skillPulse(me.name,t)||0}),{eye,center}=cam,r=q==='high'?Math.min(1.10,devicePixelRatio||1,1500/Math.max(1,canvas.clientWidth)):.65;
+      const cam=camera(opt?.mode==='first'?own.x:camX,opt?.mode==='first'?own.z:camZ,{...opt,pulse:window.CrazyFX?.skillPulse(me.name,t)||0}),{eye,center}=cam,r=q==='high'?Math.min(1,devicePixelRatio||1,Math.sqrt(920000/Math.max(1,canvas.clientWidth*canvas.clientHeight))):.62;
       const width=Math.max(480,Math.round(canvas.clientWidth*r)),height=Math.max(300,Math.round(canvas.clientHeight*r));
       if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
       const vp=matrixMult(perspective(width/height),view(eye,center));
       const sector=sectorAt(own.x,own.z),th=theme(sector),localBiome=sector!==1&&BIOMES[biomeAt(state.world.regions,own.x*20,own.z*20)?.biome],targetFog=localBiome?color(localBiome.fog):th.fog,targetSky=localBiome?color(localBiome.sky):th.sky;sceneFog=sceneFog?mix(sceneFog,targetFog,Math.min(1,dt*4)):targetFog;sceneSky=sceneSky?mix(sceneSky,targetSky,Math.min(1,dt*4)):targetSky;gl.clearColor(...sceneSky,1);gl.viewport(0,0,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);if(q==='high')drawSky(sceneSky,sceneFog,opt?.yaw,eye,center);identityModel();gl.uniformMatrix4fv(up,false,vp);gl.uniform3fv(ue,eye);gl.uniform3fv(uf,sceneFog);gl.uniform3fv(ul,th.light);gl.uniform1f(ud,q==='high'?1:0);
-      const cX=Math.floor(camX/20),cZ=Math.floor(camZ/20),visibleSectors=new Set();let newChunks=0;for(let z=Math.max(0,cZ-2);z<=Math.min(19,cZ+2);z++)for(let x=Math.max(0,cX-2);x<=Math.min(31,cX+2);x++){visibleSectors.add(sectorAt(x*20,z*20));if(!visibleModel(x*20+10,z*20+10,vp,42))continue;if(!chunks.has(x+':'+z)&&newChunks++>=(q==='low'?2:4)&&Math.abs(x-cX)+Math.abs(z-cZ)>1)continue;const ch=getChunk(x,z,state.world.regions);buffers(ch.buffer);gl.drawArrays(gl.TRIANGLES,0,ch.count);}for(const r of visibleSectors){const land=getLand(r);buffers(land.buffer);gl.drawArrays(gl.TRIANGLES,0,land.count);}
+      const cX=Math.floor(camX/20),cZ=Math.floor(camZ/20),visibleSectors=new Set(),tiles=[];let newChunks=0;
+      for(let z=Math.max(0,cZ-2);z<=Math.min(19,cZ+2);z++)for(let x=Math.max(0,cX-2);x<=Math.min(31,cX+2);x++){visibleSectors.add(sectorAt(x*20,z*20));if(visibleModel(x*20+10,z*20+10,vp,24))tiles.push([x,z]);}
+      tiles.sort((a,b)=>Math.hypot(a[0]-cX,a[1]-cZ)-Math.hypot(b[0]-cX,b[1]-cZ));
+      for(const [x,z] of tiles){if(!chunks.has(x+':'+z)&&newChunks++>=2)continue;const ch=getChunk(x,z,state.world.regions);buffers(ch.buffer);gl.drawArrays(gl.TRIANGLES,0,ch.count);}
+      for(const r of visibleSectors){const land=getLand(r);buffers(land.buffer);gl.drawArrays(gl.TRIANGLES,0,land.count);}
       let vertexOffset=0;
-      for(const n of (state.npcs||[])){if(!n.unlocked||Math.hypot(n.x/20-camX,n.y/20-camZ)>31||!visibleModel(n.x/20,n.y/20,vp))continue;const model=cached('npc:'+n.job,m=>playerModel(m,0,0,{job:n.job,gear_family:'common',gear_weapon_color:'#dbba78',gear_armor_color:'#d4a65c'},false,0,0));drawModel(model,n.x/20,n.y/20,0,true,terrainHeight(n.x/20,n.y/20));}
+      for(const n of [...(state.npcs||[]),...(state.tutorial?.npcs||[])]){if(!n.unlocked||Math.hypot(n.x/20-camX,n.y/20-camZ)>31||!visibleModel(n.x/20,n.y/20,vp))continue;const model=cached('npc:'+n.job,m=>playerModel(m,0,0,{job:n.job,gear_family:'common',gear_weapon_color:'#dbba78',gear_armor_color:'#d4a65c'},false,0,0));drawModel(model,n.x/20,n.y/20,0,true,terrainHeight(n.x/20,n.y/20));}
       const labels=[],seen=new Set();
       let ownPose=0,ownEntity=state.players.find(p=>p.name===me.name)||me;
       const entities=[...state.players.map(p=>({...p,player:true})),...state.mobs];for(let e of entities){let id=e.player?'p:'+e.name:'m:'+e.id;seen.add(id);let isOwn=e.player&&e.name===me.name,destX=e.x/20,destZ=e.y/20,p=smooth.get(id);if(!p){p={x:destX,z:destZ,v:0,angle:Math.PI};smooth.set(id,p);}if(!isOwn){const dx=destX-p.x,dz=destZ-p.z;p.v=Math.hypot(dx,dz);if(p.v>.08)p.angle=Math.atan2(dx,dz);const ox=p.x,oz=p.z;if(Math.hypot(dx,dz)>8||blocked(p.x*20,p.z*20)){p.x=destX;p.z=destZ;}else{const [px,py]=walkPosition(p.x*20,p.z*20,dx*smoothFactor*20,dz*smoothFactor*20);p.x=px/20;p.z=py/20;}p.frame=gaitFrame(p,Math.hypot(p.x-ox,p.z-oz),dt);}else if(own.v>.05&&(input.x||input.y)){p.angle=Math.atan2(input.x,input.y);}
-        const strike=e.player?window.CrazyFX?.attackPose(e.name,t):null,pose=poseFrame(strike,t);if(strike&&pose)p.angle=strike.angle;else if(isOwn&&(cam.first||own.v<.05))p.angle=cam.angle;
+        const strike=e.player?window.CrazyFX?.attackPose(e.name,t):null,pose=poseFrame(strike,t);if(e.strike)p.angle=Math.PI-e.strike.aim;else if(strike&&pose)p.angle=strike.angle;else if(isOwn&&(cam.first||own.v<.05))p.angle=cam.angle;
         if(isOwn){ownPose=pose;ownEntity=e;if(cam.first)continue;}
         if(Math.hypot(p.x-camX,p.z-camZ)>43||(!isOwn&&!visibleModel(p.x,p.z,vp,8)))continue;
-        const frame=!pose&&p.gait>.12?p.frame||0:0,lod=q==='low'||Math.hypot(p.x-camX,p.z-camZ)>18;
+        const frame=!pose&&p.gait>.12?p.frame||0:0,lod=q==='low'||!isOwn||!!pose||p.gait>.12;
         let model=e.player?cached('p:'+JSON.stringify([e.job,e.gear_family,e.gear_weapon_color,e.gear_armor_color,avatarKey(e),lod,pose,frame,p.gait>.12]),m=>{m.low=lod;playerModel(m,0,0,{...e,pose},false,frame*WALK_MS/WALK_FRAMES,p.gait>.12?1:0);}):cached('m:'+e.kind+':'+lod+':'+Math.floor(t/120)%6,m=>{m.low=lod;monsterModel(m,0,0,{kind:e.kind,id:0},Math.floor(t/120)%6*220);});
-        let blendModel=null,blend=0;
-        if(isOwn&&!pose&&p.gait>.12&&!lod){const nf=(frame+1)%WALK_FRAMES;blend=p.phase*WALK_FRAMES-frame;blendModel=cached('p:'+JSON.stringify([e.job,e.gear_family,e.gear_weapon_color,e.gear_armor_color,avatarKey(e),lod,pose,nf,true]),m=>{m.low=false;playerModel(m,0,0,{...e,pose},false,nf*WALK_MS/WALK_FRAMES,1);});}
-        const lift=terrainHeight(p.x,p.z);if(blendModel)vertexOffset=appendModel(model,vertexOffset,p.x,p.z,p.angle||0,blendModel,blend,lift);else drawModel(model,p.x,p.z,p.angle||0,true,lift);if(isOwn||Math.hypot(p.x-own.x,p.z-own.z)<19)labels.push([project([p.x,lift+(e.player?2.64:['boss','abyss','oblivion','engine'].includes(e.kind)?3.9:1.65),p.z],vp),e,isOwn]);}
+        const lift=terrainHeight(p.x,p.z);drawModel(model,p.x,p.z,p.angle||0,true,lift);if(isOwn||Math.hypot(p.x-own.x,p.z-own.z)<19)labels.push([project([p.x,lift+(e.player?2.64:['boss','abyss','oblivion','engine'].includes(e.kind)?3.9:1.65),p.z],vp),e,isOwn]);}
       for(let k of smooth.keys())if(!seen.has(k)&&k!=='p:'+me.name)smooth.delete(k);
       identityModel();if(vertexOffset){gl.uniform1f(ua,1);upload(dynamicBuffer,frameBuffer.subarray(0,vertexOffset));gl.drawArrays(gl.TRIANGLES,0,vertexOffset/9);}
       if(cam.first)drawHands(ownEntity,ownPose,cam);
@@ -632,9 +642,10 @@ window.CrazyWorld3D = (() => {
       for(let [pos,e,own] of labels)label(pos,e,own);
       for(const e of state.mobs)if(e.warning&&Math.hypot(e.x/20-own.x,e.y/20-own.z)<30){ctx.beginPath();let started=false;for(let k=0;k<=32;k++){const a=k*TAU/32,x=e.x/20+Math.cos(a)*7.75,z=e.y/20+Math.sin(a)*7.75,p=project([x,terrainHeight(x,z)+.09,z],vp);if(!p){started=false;continue;}if(started)ctx.lineTo(...p);else{ctx.moveTo(...p);started=true;}}ctx.strokeStyle='#ff745e';ctx.lineWidth=3;ctx.stroke();}
 
+      for(const e of state.mobs)if(e.strike&&Math.hypot(e.x/20-own.x,e.y/20-own.z)<28)window.CrazyFX?.mobSector(ctx,(x,y,h=0)=>project([x/20,h/20+terrainHeight(x/20,y/20),y/20],vp),e.x,e.y,e.strike,.66);
       window.CrazyFX?.draw(ctx,(x,y,h=0)=>project([x/20,h/20+terrainHeight(x/20,y/20),y/20],vp),t,q==='low');
       // World names and actionable shop/guild labels.
-      buildingHits=[];const nav=[...Object.values(offsets).map(([x,z])=>[155+x,95+z,'상점','shop']),...state.world.regions.map(r=>[r.x/20,r.y/20,r.name,null]),...(state.npcs||[]).filter(n=>n.unlocked).map(n=>[n.x/20,n.y/20,(n.progress!==null&&n.progress>=n.goal?'? ':'! ')+n.name,'npc:'+n.id])];for(let [x,z,name,hit] of nav){if(Math.hypot(x-camX,z-camZ)>40)continue;let p=project([x,4+terrainHeight(x,z),z],vp);if(p){ctx.textAlign='center';ctx.font='700 14px system-ui';ctx.fillStyle='#e9d7a1';ctx.strokeStyle='#182622';ctx.lineWidth=3;ctx.strokeText(name,...p);ctx.fillText(name,...p);if(hit)buildingHits.push({x:p[0],y:p[1],hit});}}
+      buildingHits=[];const nav=[...Object.values(offsets).map(([x,z])=>[155+x,95+z,'상점','shop']),...state.world.regions.map(r=>[r.x/20,r.y/20,r.name,null]),...[...(state.npcs||[]),...(state.tutorial?.npcs||[])].filter(n=>n.unlocked).map(n=>[n.x/20,n.y/20,(state.tutorial?.target?.id===n.id?'◆ ':n.progress!==null&&n.progress>=n.goal?'? ':'! ')+n.name,'npc:'+n.id])];for(let [x,z,name,hit] of nav){if(Math.hypot(x-camX,z-camZ)>40)continue;let p=project([x,4+terrainHeight(x,z),z],vp);if(p){ctx.textAlign='center';ctx.font='700 14px system-ui';ctx.fillStyle='#e9d7a1';ctx.strokeStyle='#182622';ctx.lineWidth=3;ctx.strokeText(name,...p);ctx.fillText(name,...p);if(hit)buildingHits.push({x:p[0],y:p[1],hit});}}
       return true;
     }
     const arenaBuffers=new Map();
@@ -660,5 +671,5 @@ window.CrazyWorld3D = (() => {
     }
     return {draw,drawArena,drawPreview,isMoving:()=>moving,projectArena(x,y,h=0){return activeArenaVP?project(arenaPoint(x,y,h),activeArenaVP):arenaProject(x,y,h);},setQuality(v){q=v;},hitBuilding(e){if(!ok)return null;const r=overlay.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*overlay.width,y=(e.clientY-r.top)/r.height*overlay.height;return buildingHits.find(p=>Math.abs(x-p.x)<40&&Math.abs(y-p.y)<45)?.hit;}};
   }catch(e){console.warn('3D not available',e);return null;}}
-  return {create,weaponKind,poseFrame,BIOMES,biomeAt,arenaProject,AVATAR_DEFAULT,AVATAR_COLORS,avatarKey,paintAvatar,sprite,walkPosition,nearbyColliders};
+  return {create,weaponKind,poseFrame,BIOMES,biomeAt,arenaProject,AVATAR_DEFAULT,AVATAR_COLORS,avatarKey,paintAvatar,sprite,walkPosition,nearbyColliders,shapeBlocked};
 })();

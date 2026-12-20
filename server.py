@@ -68,6 +68,7 @@ with db() as c:
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v036','log','v0.36 · 자연스러운 애니 캐릭터','날렵함의 강도를 완화하고 기본 외형을 균형 잡힌 애니 스타일로 조정했습니다. 눈매·턱선·체형과 셀 셰이딩을 부드럽게 다듬었습니다. 기존 외형 선택, 전투 모션, 검기 효과, 스탯 및 전투 판정은 유지됩니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v037','log','v0.37 · 별빛의 대륙: 비주얼 리뉴얼','오리지널 애니메이션풍 시작 화면과 새로운 게임 UI, 캐릭터 얼굴·헤어·의상 및 장비 표현을 도입했습니다. 밝은 하늘, 초목, 꽃, 건축물과 일부 몬스터를 새 색채와 형태로 리뉴얼했습니다. 기존 캐릭터 외형 선택과 계정/성장/장비/전직/PvP 데이터, 공격 판정 및 지형 충돌은 유지됩니다. 원거리 모델에는 저해상도 메시와 캐시를 사용합니다.','SYSTEM',time.time()))
     c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v038','log','v0.38 · 가까워진 모험, 빛나는 전투','실제 플레이 화면을 중심으로 가까운 추적 3인칭 카메라, 지형의 시각적 높낮이와 색상 경계 혼합, 자연스러운 바닥 소재와 보스 외형, 필살기 발광/리본/입자 및 충격 효과를 개선했습니다. 모바일 전체 모험 화면과 메뉴 전환, 주변 레이더 미니맵을 추가했습니다. 1인칭, 기존 데이터·전투 판정·지형 충돌·성장 규칙을 유지합니다.','SYSTEM',time.time()))
+    c.execute('INSERT INTO game_announcements(id,kind,title,body,author,published_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',('release-v039','log','v0.39 · 모험의 첫걸음 & 정밀 전투','첫 로그인 대화형 튜토리얼: 훈련교관 루크, 보급관 세라, 길잡이 아린과 대화하세요. 원형·회전 지형 충돌과 전방 무기 판정, 지형에 막히는 기본 공격, 몬스터 공격 예고 및 회피를 적용했습니다. 이동 보정 및 그래픽 렌더링 부하를 개선했습니다. 기존 계정과 성장 데이터는 유지됩니다.','SYSTEM',time.time()))
     # One-time owner-authorized retirement: never delete a newly registered account on restart.
     c.execute('CREATE TABLE IF NOT EXISTS maintenance_migrations (id TEXT PRIMARY KEY, applied_at REAL NOT NULL)')
     migration='retire-qualitytest-1205-20261206'
@@ -151,7 +152,7 @@ def appearance_action(p,value):
     p['appearance']={**appearance_of(p),**value};save(p);say(p,'외형 저장 완료! 다른 모험가에게도 적용됩니다.')
     return 200,p['msg']
 
-def default(name): return dict(name=name,stat_hp_bonus=0,stat_alloc={'strength':0,'intelligence':0,'concept':0,'health':0,'defense':0},appearance=dict(APPEARANCE_DEFAULT),x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,enhancement_version=2,quest=0,quest_kills=0,map_version=3,realm=0,quest2=0,quest2_kills=0,quest3=0,quest3_kills=0,realm3_unlocked=False,quest4=0,quest4_kills=0,realm4_unlocked=False,update_alerts=True,announcement_seen=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},learned_skills=[],skill_slots=[None,None,None],inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
+def default(name): return dict(name=name,stat_hp_bonus=0,stat_alloc={'strength':0,'intelligence':0,'concept':0,'health':0,'defense':0},appearance=dict(APPEARANCE_DEFAULT),tutorial_step=0,x=3200.,y=2000.,hp=100,maxhp=100,level=1,xp=0,gold=80,atk=22,potions=3,kills=0,weapon=0,armor=0,enhancement_version=2,quest=0,quest_kills=0,map_version=3,realm=0,quest2=0,quest2_kills=0,quest3=0,quest3_kills=0,realm3_unlocked=False,quest4=0,quest4_kills=0,realm4_unlocked=False,update_alerts=True,announcement_seen=0,job='novice',realm2_unlocked=False,admin_gear_granted=False,pvp_wins=0,pvp_losses=0,pvp_draws=0,npc_quests={},npc_cooldowns={},npc_duels={},learned_skills=[],skill_slots=[None,None,None],inventory=['weapon:common:1','armor:common:1'],equipped={'weapon':'weapon:common:1','armor':'armor:common:1'})
 def migrate_enhancement(p,old_version):
     if old_version>=2:return False
     # Old accounts already include the original flat gains; add only the difference.
@@ -685,11 +686,27 @@ def region_at(p):
 COLLISION_BOXES=json.loads((ROOT/'static'/'collision.json').read_text())
 COLLISION_GRID=defaultdict(list)
 for box in COLLISION_BOXES:
-    x1,y1,x2,y2=box
+    x1,y1,x2,y2=box[:4]
     for gx in range((x1-10)//100,(x2+10)//100+1):
         for gy in range((y1-10)//100,(y2+10)//100+1):COLLISION_GRID[gx,gy].append(box)
-def blocked(x,y):
-    return any(x1-8<x<x2+8 and y1-8<y<y2+8 for x1,y1,x2,y2 in COLLISION_GRID.get((math.floor(x/100),math.floor(y/100)),()))
+PLAYER_RADIUS=6
+def shape_blocked(x,y,b,r=PLAYER_RADIUS):
+    x1,y1,x2,y2=b[:4]
+    if not (x1-r<x<x2+r and y1-r<y<y2+r):return False
+    if len(b)>4 and b[4]==1:
+        return ((x-(x1+x2)/2)/((x2-x1)/2+r))**2+((y-(y1+y2)/2)/((y2-y1)/2+r))**2<1
+    if len(b)>4 and b[4]==2:
+        cx,cy,hw,hd,a=b[5:];dx=x-cx;dy=y-cy
+        x=dx*math.cos(a)-dy*math.sin(a);y=dx*math.sin(a)+dy*math.cos(a)
+        dx=max(0,abs(x)-hw);dy=max(0,abs(y)-hd)
+    else:
+        dx=max(x1-x,0,x-x2);dy=max(y1-y,0,y-y2)
+    return dx*dx+dy*dy<r*r or dx==dy==0
+def blocked(x,y,r=PLAYER_RADIUS):
+    return any(shape_blocked(x,y,b,r) for b in COLLISION_GRID.get((math.floor(x/100),math.floor(y/100)),()))
+def clear_path(a,b):
+    dx=b['x']-a['x'];dy=b['y']-a['y'];n=max(1,math.ceil(math.hypot(dx,dy)/4))
+    return not any(blocked(a['x']+dx*i/n,a['y']+dy*i/n,1) for i in range(1,n))
 def safe_position(x,y):
     x,y=clamp(x,25,W-25),clamp(y,25,H-25)
     if not blocked(x,y):return x,y
@@ -700,7 +717,7 @@ def safe_position(x,y):
     return x,y
 def walk_position(x,y,dx,dy):
     if blocked(x,y):x,y=safe_position(x,y)
-    steps=max(1,math.ceil(max(abs(dx),abs(dy))/5))
+    steps=max(1,math.ceil(max(abs(dx),abs(dy))/4))
     for _ in range(steps):
         xx=clamp(x+dx/steps,25,W-25);yy=clamp(y+dy/steps,25,H-25)
         if not blocked(xx,y):x=xx
@@ -715,16 +732,30 @@ def weapon_kind(family,job):
     if f=='dragonknight':return 'spear'
     if f in ('warrior','chaos','admin','paladin','shadowlord'):return 'greatsword'
     return 'sword'
-MELEE={'sword':(49,55),'greatsword':(63,65),'dagger':(36,42),'spear':(75,24)}
+MELEE={'sword':(36,38),'greatsword':(48,45),'dagger':(27,30),'spear':(55,22)}
 def basic_reach(family,job,old):
     return MELEE.get(weapon_kind(family,job),(old,180))[0]
 def basic_hit(f,g,family,job,aim,old,radius=0):
     kind=weapon_kind(family,job);dx=g['x']-f['x'];dy=g['y']-f['y'];d=math.hypot(dx,dy)
     reach,angle=MELEE.get(kind,(old,180))
-    if d>reach+radius:return False
-    if kind not in MELEE:return True
-    if d<=8:return True
-    return (dx*math.sin(aim)-dy*math.cos(aim))/d>=math.cos(math.radians(angle))
+    forward=dx*math.sin(aim)-dy*math.cos(aim)
+    if d>reach+radius or forward < -radius*.25:return False
+    if kind not in MELEE:return abs(dx*math.cos(aim)+dy*math.sin(aim))<=9+radius
+    return d<=radius*.65 or forward/max(d,.001)>=math.cos(math.radians(angle))
+def arena_basic_hit(f,g,family,job,aim,old,radius=0):
+    kind=weapon_kind(family,job);dx=g['x']-f['x'];dy=g['y']-f['y'];d=math.hypot(dx,dy)
+    reach,angle={'sword':(49,55),'greatsword':(63,65),'dagger':(36,42),'spear':(75,24)}.get(kind,(old,180))
+    return d<=reach+radius and (kind not in MELEE or d<=8 or (dx*math.sin(aim)-dy*math.cos(aim))/d>=math.cos(math.radians(angle)))
+def mob_radius(m):
+    k=m['kind']
+    if k in BOSS_KINDS:return 24
+    if k in ('dragon','wyrm','celestial','airship','golem','titan','meteor','reactor','glass'):return 19
+    if k in ('slime','astral','nebula','chicken','potato'):return 12
+    return 15
+def mob_attack_reach(m):return mob_radius(m)+18
+def mob_attack_hits(m,p,a):
+    dx=p['x']-m['x'];dy=p['y']-m['y'];d=math.hypot(dx,dy)
+    return d<=a['reach']+PLAYER_RADIUS and (d<=PLAYER_RADIUS or (dx*math.sin(a['aim'])-dy*math.cos(a['aim']))/d>=math.cos(math.radians(a['half']))) and clear_path(m,p)
 def spawn(i):
     realm,index=divmod(i,136);realm+=1
     idx=min(index//15,9);k=REALM_KINDS[realm][idx];r=REALMS[realm][0][idx+1]
@@ -803,10 +834,8 @@ def fight(p,magic=False,sid=None):
                 if a['hp']>before:effect('heal',a,actor=a['name'],amount=a['hp']-before)
     aim=p.get('aim',0.);family=item_info(p['equipped']['weapon'])['family']
     if not magic and not spec:reach=basic_reach(family,p['job'],reach)
-    targets=[m for m in MOBS.values() if m['hp']>0 and (distance(p,m)<reach+(20 if m['kind'] in BOSS_KINDS else 0) if magic or spec or weapon_kind(family,p['job']) not in MELEE else basic_hit(p,m,family,p['job'],aim,job[4],12 if m['kind'] in BOSS_KINDS else 4))]
-    if not magic and not spec and weapon_kind(family,p['job']) in MELEE:
-        targets=[m for m in targets if not any(blocked(p['x']+(m['x']-p['x'])*i/8,p['y']+(m['y']-p['y'])*i/8) for i in range(1,8))]
-        targets=sorted(targets,key=lambda m:distance(p,m))[:2 if weapon_kind(family,p['job'])=='greatsword' else 1]
+    targets=[m for m in MOBS.values() if m['hp']>0 and (distance(p,m)<reach+(20 if m['kind'] in BOSS_KINDS else 0) if magic or spec else basic_hit(p,m,family,p['job'],aim,job[4],mob_radius(m)) and clear_path(p,m))]
+    if not magic and not spec:targets=sorted(targets,key=lambda m:distance(p,m))[:2 if weapon_kind(family,p['job'])=='greatsword' else 1]
     target=min(targets,key=lambda m:distance(p,m)) if targets else None
     aim=p.get('aim',0.);family=item_info(p['equipped']['weapon'])['family']
     effect('skill' if magic else 'attack',p,actor=p['name'],job=p['job'],radius=reach,label=spec['name'] if spec else JOB_SKILLS.get(p['job'],'필살기') if magic else '',hits=spec['hits'] if spec else 1,ranker=sid=='authority_null',arrow=bool(spec and spec['arrow']),tx=target['x'] if target else p['x']+math.sin(aim)*reach,ty=target['y'] if target else p['y']-math.cos(aim)*reach,weapon_family=family)
@@ -909,6 +938,39 @@ for nid,(name,hp,x,y,unlock,weak,blast) in DIVINE_NPCS.items():
     NPCS[nid]=dict(id=nid,name=name,realm=2,region='town',region_name='각성의 왕도',index=0,x=x,y=y,title='정해진 운명' if nid=='2:god' else '운명의 경계',lore=('창조자가 넘지 못하도록 정한 운명 그 자체. 그 운명을 거스른 대가가 운명을 거스르는 자다. 깨라고 만든 게 아니다.' if nid=='2:god' else '운명마저 초월한 경계. 이 존재를 넘어선 자는 운명을 바꾸는 것이 아닌 운명을 정하고 만드는 자, 개념이다. 깨라고 만든 게 아니다.'),target='',target_name='',goal=0,xp=0,gold=0,rank=65,level=999 if nid=='2:god' else 9999,job='swordsman',maxhp=hp,atk=0,defense=0,divine=True,unlock_job=unlock,weak_fraction=weak,blast_fraction=blast)
 for n in NPCS.values():
     ox,oy=SECTOR_OFFSETS[n['realm']];n['x']+=ox;n['y']+=oy;n['region']=f"{n['realm']}:{n['region']}"
+# The optional first-login tutorial is independent of story and quest progression.
+TUTORIAL_NPCS=[dict(id='1:town',name='훈련교관 루크',job='warrior',x=NPCS['1:town']['x'],y=NPCS['1:town']['y']),
+    dict(id='tutorial:supply',name='보급관 세라',job='priest',x=3065,y=1965),
+    dict(id='tutorial:scout',name='길잡이 아린',job='archer',x=3230,y=2130)]
+for n in TUTORIAL_NPCS:n['x'],n['y']=safe_position(n['x'],n['y'])
+TUTORIAL_DIALOG=[
+    (0,'어서 와, 모험가! 여기는 시작의 대륙이야. 내가 모험의 첫걸음을 도와줄게. 어떻게 움직일까?', ['WASD / 방향키 또는 모바일 조이스틱','회복 버튼만 누른다'],0),
+    (0,'좋아! 근접 무기는 적을 바라보고 가까이서 휘둘러야 해. 몬스터가 붉은 공격 범위를 표시하면?', ['그 자리에 서 있는다','범위 밖으로 이동해 피한다'],1),
+    (1,'반가워! 나는 보급관 세라야. 체력이 낮을 때 어떻게 회복할까?', ['E 키 또는 회복 버튼으로 물약 사용','그냥 계속 공격한다'],0),
+    (2,'환영해! 나는 길잡이 아린이야. 새로운 모험을 시작하고 싶다면?', ['대륙 지도에서 사냥터를 찾고 NPC 의뢰를 받는다','길도 보지 않고 아무 곳이나 달린다'],0)]
+def tutorial_status(p):
+    step=max(0,min(4,p.get('tutorial_step',0)))
+    if step>=4:return dict(step=4,done=True,npcs=[])
+    idx,dialog,choices,_=TUTORIAL_DIALOG[step]
+    return dict(step=step,done=False,target=TUTORIAL_NPCS[idx],dialog=dialog,choices=choices,npcs=[dict(n,unlocked=True,progress=None,goal=0,tutorial=True) for n in TUTORIAL_NPCS[1:]])
+def tutorial_action(p,act,d):
+    if p['name'] in ARENA_BY_PLAYER:return 409,'결투가 끝난 뒤 튜토리얼을 진행하세요.'
+    st=tutorial_status(p)
+    if st['done']:return 200,'이미 튜토리얼을 마쳤어요.'
+    if act=='tutorial_skip':p['tutorial_step']=4
+    elif act=='tutorial_travel':
+        t=time.monotonic()
+        if t<p['travel_cd']:return 429,'이동 대기 중입니다.'
+        p['travel_cd']=t+5
+        p['x'],p['y']=safe_position(3200.,2000.);p['dx']=p['dy']=p['move']=0
+        effect('portal',p,actor=p['name']);save(p);return 200,'시작의 대륙에 도착했어요.'
+    else:
+        if d.get('step')!=st['step']:return 409,'현재 대화 단계가 변경되었어요.'
+        if st['step']>=2 and distance(p,st['target'])>105:return 400,'NPC 가까이 가서 대화하세요.'
+        if type(d.get('choice')) is not int or d['choice']!=TUTORIAL_DIALOG[st['step']][3]:return 400,'괜찮아! 다시 생각해 보고 답을 골라 봐.'
+        p['tutorial_step']=st['step']+1
+    save(p)
+    return 200,'튜토리얼 완료! 자유롭게 모험을 시작해요.' if p['tutorial_step']>=4 else '좋아! 다음 안내를 따라가세요.'
 def npc_unlocked(p,n):
     if n.get('divine'):
         return (n['id']=='2:god' or (job_unlocked(p,'fatebreaker') and (base_job(p['job'])=='fatebreaker' or job_unlocked(p,'concept'))))
@@ -1112,7 +1174,7 @@ def arena_strike(a,f,g,magic,t,sid=None):
     reach=j[5]*spec['reach'] if spec else j[5] if magic else j[4]
     family=f.get('gear_family',f['job']);aim=math.atan2(g['x']-f['x'],f['y']-g['y']) if f.get('npc') else f.get('aim',0.)
     physical=not magic and not spec and weapon_kind(family,f['job']) in MELEE and not (a.get('divine') and f.get('npc'))
-    if physical:reach=basic_reach(family,f['job'],reach)
+    if physical:reach={'sword':49,'greatsword':63,'dagger':36,'spear':75}.get(weapon_kind(family,f['job']),reach)
     cooldown=spec['cd'] if spec else j[6] if magic and not f['admin'] else .27 if f['job'] in TRANSCENDENT_JOBS else .32 if base_job(f['job']) in ('swordsman','assassin','shadowlord') else .45
     if spec:cds[sid]=t+cooldown
     else:f[cd]=t+cooldown
@@ -1122,7 +1184,7 @@ def arena_strike(a,f,g,magic,t,sid=None):
     if healing:
         before=f['hp'];f['hp']=min(f['maxhp'],f['hp']+max(1,int(f['maxhp']*healing)))
         event['heal']=f['hp']-before
-    if (basic_hit(f,g,family,f['job'],aim,j[4],5) if physical else distance(f,g)<=reach) and not g['admin']:
+    if (arena_basic_hit(f,g,family,f['job'],aim,j[4],5) if physical else distance(f,g)<=reach) and not g['admin']:
         # Same weapon, class multiplier, armor and class defense formula as overworld.
         raw=max(1,int((f.get('skill_atk',f['atk']) if magic or spec else f['atk'])*(j[3]*spec['mult'] if spec else j[3] if magic else j[2])))
         amount=g['hp'] if f['admin'] else min(g['hp'],max(1,int(raw*JOBS.get(g['job'],JOBS['novice'])[7])-g['defense'])*(spec['hits'] if spec else 1))
@@ -1189,11 +1251,11 @@ def arena_tick(t,dt):
                 if a.get('divine'):
                     divine_tick(a,f,target,t,dt);continue
                 j=JOBS[f['job']]
-                if dist>basic_reach(f.get('gear_family',f['job']),f['job'],j[4])*.75:
+                if dist>{'sword':49,'greatsword':63,'dagger':36,'spear':75}.get(weapon_kind(f.get('gear_family',f['job']),f['job']),j[4])*.75:
                     f['x']=clamp(f['x']+dx/max(1,dist)*145*dt,65,895);f['y']=clamp(f['y']+dy/max(1,dist)*145*dt,80,520)
                 if dist<=j[5] and t>=f['skill_cd'] and t>=f.get('silenced_until',0):
                     arena_strike(a,f,target,True,t);f['attack_cd']=max(f['attack_cd'],t+.7)
-                elif a['id'] in ARENAS and dist<=basic_reach(f.get('gear_family',f['job']),f['job'],j[4])+5 and t>=f['attack_cd']:arena_strike(a,f,target,False,t)
+                elif a['id'] in ARENAS and dist<={'sword':49,'greatsword':63,'dagger':36,'spear':75}.get(weapon_kind(f.get('gear_family',f['job']),f['job']),j[4])+5 and t>=f['attack_cd']:arena_strike(a,f,target,False,t)
                 continue
             p=WORLD[f['name']]
             if t-p['move']<.7:
@@ -1210,16 +1272,26 @@ def tick():
             for p in players:
                 if t-p['move']<.7:
                     p['x'],p['y']=walk_position(p['x'],p['y'],p['dx']*210*dt,p['dy']*210*dt)
-            hunters=[p for p in players if not in_town(p)]
+            hunters=defaultdict(list)
+            for p in players:
+                if not in_town(p):hunters[int(p['x']//850),int(p['y']//850)].append(p)
             for i,m in list(MOBS.items()):
                 if not m['hp']:
                     if t>=m['respawn']:MOBS[i]=spawn(i)
                     continue
-                possible=[p for p in hunters if abs(p['x']-m['x'])<850 and abs(p['y']-m['y'])<850 and distance(p,m)<850]
+                gx,gy=int(m['x']//850),int(m['y']//850)
+                possible=[p for x in range(gx-1,gx+2) for y in range(gy-1,gy+2) for p in hunters.get((x,y),()) if (p['x']-m['x'])**2+(p['y']-m['y'])**2<850**2]
                 if m['warning'] and t>=m['warning']:
                     m['warning']=0;effect('bossblast',m,radius=155)
                     for q in possible:
                         if distance(q,m)<155:damage(q,{1:150,2:450,3:24000,4:65000}[m['realm']])
+                if m.get('strike'):
+                    a=m['strike']
+                    if t>=a['until']:
+                        m.pop('strike',None);effect('mob_strike',m,radius=a['reach']+PLAYER_RADIUS,aim=a['aim'],half=a['half'])
+                        for q in possible:
+                            if mob_attack_hits(m,q,a):damage(q,m['dmg'])
+                    continue
                 if not possible:continue
                 p=min(possible,key=lambda p:distance(p,m));d=distance(p,m)
                 if d>360 or math.hypot(m['x']-m['home_x'],m['y']-m['home_y'])>400:
@@ -1228,10 +1300,10 @@ def tick():
                     continue
                 if m['kind'] in BOSS_KINDS and d<190 and t>=m['pulse']:
                     m['pulse']=t+5;m['warning']=t+1.4;effect('warning',m,radius=155)
-                if d>30 and not m['warning']:
+                if d>mob_attack_reach(m)-4 and not m['warning']:
                     m['x'],m['y']=walk_position(m['x'],m['y'],(p['x']-m['x'])/d*m['speed']*dt,(p['y']-m['y'])/d*m['speed']*dt)
-                if d<40 and t>=m['cd']:
-                    m['cd']=t+1.2;damage(p,m['dmg'])
+                if d<=mob_attack_reach(m)+PLAYER_RADIUS and t>=m['cd'] and not m['warning'] and clear_path(m,p):
+                    m['cd']=t+1.3;m['strike']=dict(aim=math.atan2(p['x']-m['x'],m['y']-p['y']),reach=mob_attack_reach(m),half=40,until=t+.65)
             if t-lastsave>8:
                 # Keep the tick responsive: reuse one connection for batched saves,
                 # and do not rewrite inactive profiles whose state has not changed.
@@ -1331,8 +1403,8 @@ def story_snapshot(p):
 def field_entities(p,t):
     online=active(t)
     players=[{k:a[k] for k in ('name','x','y','hp','maxhp','level','job')}|{'swing':a['hit']>t,'admin':admin(a),'job_name':job_config(a)[0]}|gear_appearance(a) for a in online if a['name'] not in ARENA_BY_PLAYER and (a is p or distance(a,p)<1450)]
-    mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t} for m in MOBS.values() if m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900]
-    return dict(players=players,mobs=mobs,effects=visible_effects(p),online=len(online))
+    mobs=[{k:m[k] for k in ('id','name','x','y','hp','maxhp','kind')}|{'warning':m['warning']>t,'strike':({'aim':m['strike']['aim'],'reach':m['strike']['reach']+PLAYER_RADIUS,'half':m['strike']['half']} if m.get('strike') else None)} for m in MOBS.values() if m['hp']>0 and abs(m['x']-p['x'])<1150 and abs(m['y']-p['y'])<900]
+    return dict(players=players,mobs=mobs,effects=visible_effects(p),online=len(online),server_time=t,motion={'x':p['dx'] if t-p['move']<.7 else 0,'y':p['dy'] if t-p['move']<.7 else 0})
 
 def field_snapshot(p):
     t=time.monotonic()
@@ -1345,7 +1417,7 @@ def snapshot(p):
     story=story_snapshot(p)
     jobs=[{'id':j,'name':JOBS[j][0],'description':JOBS[j][1],'unlocked':job_unlocked(p,j),'hidden':j in HIDDEN_JOBS,'divine':j=='fatebreaker','clue':HIDDEN_JOBS[j][0] if j in HIDDEN_JOBS else ''} for j in [*BASIC_JOBS,*HIDDEN_JOBS]]
     second_jobs=[dict(id=j,name=JOBS[j][0],description=JOBS[j][1],hidden=parent in HIDDEN_JOBS,unlocked=job_unlocked(p,j),parent=JOBS[parent][0],level=level,chapter=chapter,skill=JOB_SKILLS[j],divine=j=='concept',clue='초월 NPC 존재를 실제로 쓰러뜨린 경우에만 해금 (관리자도 예외 없음) · 깨라고 만든 게 아니다.' if j=='concept' else '') for j,(parent,level,chapter) in SECOND_JOBS.items()]
-    return dict(stat_info=stat_status(p),skills=skill_status(p),announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int(normal_attack_base(p)*job_config(p)[2]),'effective_skill_atk':int(skill_attack_base(p)*job_config(p)[3]),'free_shop':free_shop(p),'defense':total_defense(p),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':0,'name':'난리 대륙 · 오픈월드','regions':OPEN_REGIONS},jobs=jobs,second_jobs=second_jobs,story=story,chat=CHAT,**field_entities(p,t))
+    return dict(tutorial=tutorial_status(p),stat_info=stat_status(p),skills=skill_status(p),announcements=announcement_summary(p),shop={act:shop_quote(p,act) for act in ('sword','armor','potion')},npcs=npc_status(p),friends=friend_status(p),arena=arena_status(p),online_players=[{'name':a['name'],'level':a['level'],'admin':admin(a),'busy':a['name'] in ARENA_BY_PLAYER} for a in active(t) if a is not p][:100],me={**{k:p[k] for k in default(p['name'])},'admin':admin(p),'town':in_town(p),'zone':region_at(p),'job_name':job_config(p)[0],'skill_name':JOB_SKILLS.get(p['job'],'필살기'),'combat_power':combat_power(p),'job_stage':0 if p['job']=='novice' else 2 if p['job'] in SECOND_JOBS else 1,'equip_families':sorted(equip_families(p)),'effective_atk':int(normal_attack_base(p)*job_config(p)[2]),'effective_skill_atk':int(skill_attack_base(p)*job_config(p)[3]),'free_shop':free_shop(p),'defense':total_defense(p),'return_cd':max(0,p['return_cd']-t),'msg':p['msg'],'notice':p['notice'],'magic':max(0,p['magic']-t)},gear={'weapon':item_info(p['equipped']['weapon']),'armor':item_info(p['equipped']['armor'])},world={'width':W,'height':H,'realm':0,'name':'난리 대륙 · 오픈월드','regions':OPEN_REGIONS},jobs=jobs,second_jobs=second_jobs,story=story,chat=CHAT,**field_entities(p,t))
 
 
 def combat_snapshot(p, compact=False, field=False):
@@ -1509,6 +1581,10 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError,TypeError,OverflowError):pass
             if act in ('update_alerts','announcements_read','announcement_publish'):
                 code,msg=announcement_action(p,act,d)
+                if code!=200:return self.errorj(code,msg)
+                return self.send(200,{'ok':True,'msg':msg,'state':snapshot(p)})
+            if act in ('tutorial_answer','tutorial_skip','tutorial_travel'):
+                code,msg=tutorial_action(p,act,d)
                 if code!=200:return self.errorj(code,msg)
                 return self.send(200,{'ok':True,'msg':msg,'state':snapshot(p)})
             if act in ('npc_accept','npc_claim','npc_duel'):

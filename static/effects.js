@@ -97,15 +97,17 @@ window.CrazyFX=(()=>{
       case 'ui':tone(490,600,.07,.045*a,'sine');break;
     }
   }
-  function reset(){setBattle(null);active.length=0;seen.clear();order.length=0;realm=0;lastSound={};}
+  let localAttack=null;
+  function previewAttack(me,yaw){localAttack={actor:me.name,start:now(),angle:Math.PI-yaw};sound({kind:'attack',job:me.job,weapon_family:me.gear_family||me.job},.85);}
+  function reset(){localAttack=null;setBattle(null);active.length=0;seen.clear();order.length=0;realm=0;lastSound={};}
   function ingest(events,me,world){
     if(!world||!me||!Array.isArray(events))return;
     if(realm!==world.realm){active.length=0;realm=world.realm;}
     for(const e of events){if(seen.has(e.id))continue;seen.add(e.id);order.push(e.id);if(order.length>700)seen.delete(order.shift());if(e.realm!==realm||e.age>1.5)continue;
       const dist=Math.hypot(e.x-me.x,e.y-me.y);if(dist>850)continue;
-      const dur={attack:350,skill:850,hit:680,hurt:700,defeat:900,heal:850,level:1300,quest:1250,portal:1100,warning:1400,bossblast:800,purchase:550}[e.kind]||600;
+      const dur={attack:350,skill:850,hit:680,hurt:700,defeat:900,heal:850,level:1300,quest:1250,portal:1100,warning:1400,bossblast:800,purchase:550,mob_strike:220}[e.kind]||600;
       active.push({...e,start:now()-Math.min((e.age||0)*1000,180),dur,seed:e.id*2.399963});
-      if(active.length>100)active.shift();sound(e,e.actor===me.name?1:clamp(1-dist/850,.08,.7));
+      if(active.length>48)active.shift();if(!(e.kind==='attack'&&localAttack?.actor===e.actor&&now()-localAttack.start<700))sound(e,e.actor===me.name?1:clamp(1-dist/850,.08,.7));
     }
   }
   function tick(me,movement,t){
@@ -122,6 +124,7 @@ window.CrazyFX=(()=>{
   function text(ctx,p,txt,col,size,alpha){if(!p)return;ctx.globalAlpha=alpha;ctx.font='900 '+size+'px system-ui';ctx.textAlign='center';ctx.strokeStyle='#0d1220';ctx.lineWidth=4;ctx.strokeText(txt,p[0],p[1]);ctx.fillStyle=col;ctx.fillText(txt,p[0],p[1]);}
   function particles(ctx,project,e,r,col,age,alpha,count=20){ctx.fillStyle=col;ctx.globalAlpha=alpha;for(let i=0;i<count;i++){let a=e.seed+i*2.399963,rr=r*(.27+(i%7)/8)*age,p=project(e.x+Math.cos(a)*rr,e.y+Math.sin(a)*rr,12+Math.sin(Math.PI*age)*(25+i%5*8));if(!p)continue;let size=(1-age)*3+1;ctx.beginPath();ctx.arc(p[0],p[1],size,0,Math.PI*2);ctx.fill();}}
   function attackPose(actor,t){
+    if(localAttack?.actor===actor&&t-localAttack.start<700){if(t-localAttack.start<320)return localAttack;return null;}
     for(let i=active.length-1;i>=0;i--){const e=active[i];if(e.actor===actor&&(e.kind==='attack'||e.kind==='skill')&&t-e.start<320)return {start:e.start,angle:Math.atan2((e.tx??e.x)-e.x,(e.ty??e.y)-e.y)};}
     return null;
   }
@@ -190,11 +193,15 @@ window.CrazyFX=(()=>{
     ctx.restore();
   }
   function skillPulse(actor,t){for(let i=active.length-1;i>=0;i--){const e=active[i],d=t-e.start;if(e.actor===actor&&e.kind==='skill'&&d>=0&&d<700)return Math.sin(Math.PI*d/700);}return 0;}
+  function mobSector(ctx,project,x,y,s,alpha=.7){
+    const base=project(x,y,2);if(!base)return;const pts=[base],h=(s.half||40)*Math.PI/180;for(let i=0;i<=12;i++){const a=s.aim-h+2*h*i/12,p=project(x+Math.sin(a)*s.reach,y-Math.cos(a)*s.reach,2);if(!p)return;pts.push(p);}ctx.save();ctx.beginPath();ctx.moveTo(...pts[0]);for(const p of pts.slice(1))ctx.lineTo(...p);ctx.closePath();ctx.globalAlpha=alpha*.28;ctx.fillStyle='#ff3426';ctx.fill();ctx.globalAlpha=alpha;ctx.strokeStyle='#ff8065';ctx.lineWidth=2;ctx.stroke();ctx.restore();
+  }
   function draw(ctx,project,t,low=false){
     for(let i=active.length-1;i>=0;i--)if(t-active[i].start>active[i].dur)active.splice(i,1);
     ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
     for(const e of active){const age=clamp((t-e.start)/e.dur,0,1),fade=1-age,p=project(e.x,e.y,0);if(!p)continue;const job=advanced[e.job]||e.job;let c=e.ranker?'#cf8cff':colors[job]||'#f9dc91',r=e.radius||100;
-      if(e.kind==='attack'){weaponEffect(ctx,project,e,age,fade,low);}
+      if(e.kind==='mob_strike'){mobSector(ctx,project,e.x,e.y,{aim:e.aim,reach:e.radius,half:e.half},fade);}
+      else if(e.kind==='attack'){weaponEffect(ctx,project,e,age,fade,low);}
       else if(e.kind==='skill'||e.kind==='bossblast'){skillEffect(ctx,project,e,age,fade,low);if(e.kind==='bossblast')c='#ff624c';const rr=r*(.23+.77*age),kind=window.CrazyWorld3D?.weaponKind({gear_family:e.weapon_family,job:e.job});if(e.kind==='bossblast'||e.ranker||kind==='staff'){ring(ctx,project,e,rr,c,7*fade+2,fade,6);particles(ctx,project,e,r,c,age,fade,low?8:20);}else weaponEffect(ctx,project,e,age,fade,low);
         if(!low&&['mage','chronomancer','chaos','dragonknight','archer'].includes(job)){for(let j=0;j<8;j++){let a=e.seed+j*Math.PI/4,xx=e.x+Math.cos(a)*rr*.7,yy=e.y+Math.sin(a)*rr*.7;line(ctx,[project(xx,yy,100*(1-age)),project(xx,yy,0)],j%2?'#fff':c,3,fade*.8);}}
         if(!low&&e.kind==='skill'){
@@ -208,5 +215,5 @@ window.CrazyFX=(()=>{
       else if(e.kind==='purchase'){particles(ctx,project,e,40,'#ffdb8a',age,fade,8);}
     }ctx.restore();
   }
-  return {unlock,toggle,setVolume,setMusic,setBattle,reset,ingest,tick,draw,attackPose,weaponEffect,impactEffect,skillEffect,skillPulse,arenaSound:e=>{sound(e.kind==='blast'?{...e,kind:'bossblast'}:e,1);if(['attack','skill'].includes(e.kind)&&e.amount>0)sound({...e,kind:'hit'},.9);},ui:()=>sound({kind:'ui'},.8),status:()=>ac?.state||'off'};
+  return {previewAttack,mobSector,unlock,toggle,setVolume,setMusic,setBattle,reset,ingest,tick,draw,attackPose,weaponEffect,impactEffect,skillEffect,skillPulse,arenaSound:e=>{sound(e.kind==='blast'?{...e,kind:'bossblast'}:e,1);if(['attack','skill'].includes(e.kind)&&e.amount>0)sound({...e,kind:'hit'},.9);},ui:()=>sound({kind:'ui'},.8),status:()=>ac?.state||'off'};
 })();
